@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {normalizeGames,parseArchive,summarize,demoGames} from './core.js';
+test('demo totals and rates',()=>{const s=summarize(normalizeGames(demoGames(),'DEMO'));assert.equal(s.games,18);assert.equal(s.wins,13);assert.equal(s.losses,5);assert.equal(s.winRate,72);assert.equal(s.colors.length,2);});
+test('lichess draw, win, unfinished excluded',()=>{const players={white:{user:{name:'alice'}},black:{user:{name:'bob'}}};const data=[{id:'a',players,status:'mate',winner:'black',variant:'standard'},{id:'b',players,status:'draw'},{id:'c',players,status:'started'}];const s=summarize(normalizeGames(data,'alice'));assert.equal(s.games,2);assert.equal(s.draws,1);assert.equal(s.losses,1);});
+test('skip duplicate, wrong player, chess variants',()=>{const a=demoGames()[0];assert.equal(normalizeGames([a,a,{...a,uuid:'x',rules:'chess960'}],'demo').length,1);assert.equal(normalizeGames([a],'other').length,0);});
+test('archive JSON and NDJSON',()=>{assert.equal(parseArchive('{"games":[{}]}').length,1);assert.equal(parseArchive('{}\n{}').length,2);assert.throws(()=>parseArchive('garbage'));});
+test('empty summary',()=>{assert.equal(summarize([]).winRate,0);assert.equal(summarize([]).focus,null);});
