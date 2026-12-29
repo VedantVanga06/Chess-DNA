@@ -1,0 +1,139 @@
+name: Build Android ARM64 Release APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/chess-dna-mobile
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-arm64-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-arm64-apk:
+    name: Build ARM64 Release APK (with Stockfish 18)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      ANDROID_NDK_VERSION: '28.2.13676358'
+      ANDROID_CMAKE_VERSION: '3.22.1'
+      ANDROID_BUILD_TOOLS_35: '35.0.0'
+      ANDROID_BUILD_TOOLS_36: '36.0.0'
+      ORG_GRADLE_PROJECT_stockfishAbis: 'arm64-v8a'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Flutter 3.50.0 (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          channel: stable
+          cache: true
+          pub-cache: true
+
+      - name: Cache Android NDK & CMake
+        id: cache-ndk
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/ndk/${{ env.ANDROID_NDK_VERSION }}
+            ${{ env.ANDROID_HOME }}/cmake/${{ env.ANDROID_CMAKE_VERSION }}
+          key: android-ndk-${{ env.ANDROID_NDK_VERSION }}-cmake-${{ env.ANDROID_CMAKE_VERSION }}
+
+      - name: Ensure Android SDK platforms, build-tools, NDK, and CMake
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found under SDK_ROOT=${SDK_ROOT}" >&2
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "platforms;android-36" \
+            "build-tools;${ANDROID_BUILD_TOOLS_35}" \
+            "build-tools;${ANDROID_BUILD_TOOLS_36}" \
+            "ndk;${ANDROID_NDK_VERSION}" \
+            "cmake;${ANDROID_CMAKE_VERSION}"
+          echo "=== Disk usage ==="
+          df -h
+
+      - name: Set up Gradle caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Flutter dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Static analysis
+        working-directory: mobile
+        run: flutter analyze
+
+      - name: Run unit and chess content validation tests
+        working-directory: mobile
+        run: flutter test test/content_validation_test.dart test/domain_unit_test.dart
+
+      - name: Build ARM64 release APK
+        working-directory: mobile
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64
+
+      - name: Verify generated ARM64 APK and embedded Stockfish library
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
+          if [ ! -f "$APK" ]; then
+            echo "Expected APK missing: $APK" >&2
+            ls -la build/app/outputs/flutter-apk/ || true
+            exit 1
+          fi
+          SIZE="$(stat --format='%s' "$APK")"
+          SHA1="$(sha1sum "$APK" | awk '{print $1}')"
+          SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          echo "APK Path: $APK"
+          echo "Size: $SIZE bytes"
+          echo "SHA-1: $SHA1"
+          echo "SHA-256: $SHA256"
+          echo "=== Native libraries inside APK ==="
+          unzip -l "$APK" | grep 'lib/.*\.so'
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libstockfish.so'
+          {
+            echo "### Chess DNA ARM64 Release APK"
+            echo "- **File:** \`app-arm64-v8a-release.apk\`"
+            echo "- **Size:** \`${SIZE}\` bytes"
+            echo "- **SHA-1:** \`${SHA1}\`"
+            echo "- **SHA-256:** \`${SHA256}\`"
+            echo "- **Commit:** \`${{ github.sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload ARM64 release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chess-dna-arm64-release-apk
+          path: mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          if-no-files-found: error
+          retention-days: 30
