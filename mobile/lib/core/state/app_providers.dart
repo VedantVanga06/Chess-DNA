@@ -1,0 +1,224 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../features/analyze/data/game_import_service.dart';
+import '../../features/analyze/data/game_repository.dart';
+import '../../features/analyze/domain/analytics_engine.dart';
+import '../../features/analyze/domain/dna_profile_engine.dart';
+import '../../features/coach/domain/coach_engine.dart';
+import '../../features/learn/data/learn_repository.dart';
+import '../../features/practice/data/puzzle_repository.dart';
+import '../../features/progress/data/progress_repository.dart';
+import '../../features/settings/data/settings_repository.dart';
+import '../chess/opening_classifier.dart';
+import '../db/app_database.dart';
+import '../engine/engine_models.dart';
+import '../engine/engine_service.dart';
+import '../models/domain_models.dart';
+import '../network/api_client.dart';
+
+/// Overridden at startup in `main.dart` (and in tests).
+final appDatabaseProvider = Provider<AppDatabase>((ref) {
+  throw UnimplementedError('appDatabaseProvider must be overridden');
+});
+
+final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
+  throw UnimplementedError('settingsRepositoryProvider must be overridden');
+});
+
+final openingClassifierProvider = Provider<OpeningClassifier>((ref) {
+  throw UnimplementedError('openingClassifierProvider must be overridden');
+});
+
+final apiClientProvider = Provider<ApiClient>((ref) {
+  final client = ApiClient();
+  ref.onDispose(client.close);
+  return client;
+});
+
+final engineServiceProvider = Provider<EngineService>((ref) {
+  final engine = StockfishEngineService();
+  ref.onDispose(() {
+    engine.dispose();
+  });
+  return engine;
+});
+
+final gameRepositoryProvider = Provider<GameRepository>(
+  (ref) => GameRepository(ref.watch(appDatabaseProvider)),
+);
+
+final gameImportServiceProvider = Provider<GameImportService>(
+  (ref) => GameImportService(
+    apiClient: ref.watch(apiClientProvider),
+    openingClassifier: ref.watch(openingClassifierProvider),
+  ),
+);
+
+final puzzleRepositoryProvider = Provider<PuzzleRepository>(
+  (ref) => PuzzleRepository(
+    ref.watch(appDatabaseProvider),
+    ref.watch(apiClientProvider),
+  ),
+);
+
+final learnRepositoryProvider = Provider<LearnRepository>(
+  (ref) => LearnRepository(ref.watch(appDatabaseProvider)),
+);
+
+final progressRepositoryProvider = Provider<ProgressRepository>(
+  (ref) => ProgressRepository(ref.watch(appDatabaseProvider)),
+);
+
+final coachingProvider = Provider<CoachingProvider>(
+  (ref) => const RuleBasedCoachEngine(),
+);
+
+/// Settings state notifier (Riverpod 3.x compatible).
+class SettingsNotifier extends Notifier<AppSettings> {
+  @override
+  AppSettings build() => ref.watch(settingsRepositoryProvider).load();
+
+  Future<void> update(AppSettings next) async {
+    state = next;
+    await ref.read(settingsRepositoryProvider).save(next);
+  }
+
+  Future<void> patch(AppSettings Function(AppSettings current) transform) =>
+      update(transform(state));
+}
+
+final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(
+  SettingsNotifier.new,
+);
+
+/// Manual refresh tick incremented whenever DB data changes (import, analysis, puzzle, lesson).
+class DataVersionNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+  void bump() => state += 1;
+}
+
+final dataVersionProvider = NotifierProvider<DataVersionNotifier, int>(
+  DataVersionNotifier.new,
+);
+
+final profilesProvider = FutureProvider<List<PlayerProfile>>((ref) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(gameRepositoryProvider).getProfiles();
+});
+
+final allGamesProvider = FutureProvider<List<GameRecord>>((ref) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(gameRepositoryProvider).getGames(limit: 2000);
+});
+
+final allAnalyzedPliesProvider = FutureProvider<List<AnalyzedPly>>((ref) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(gameRepositoryProvider).getAllAnalyzedPlies();
+});
+
+final analyticsSummaryProvider = FutureProvider<AnalyticsSummary>((ref) async {
+  final games = await ref.watch(allGamesProvider.future);
+  return AnalyticsEngine.summarize(games);
+});
+
+final puzzleStatsProvider = FutureProvider<PuzzleStats>((ref) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(puzzleRepositoryProvider).getStats();
+});
+
+const List<String> featuredPuzzleThemes = [
+  'mateIn1',
+  'mateIn2',
+  'mateIn3',
+  'fork',
+  'pin',
+  'skewer',
+  'discoveredAttack',
+  'doubleCheck',
+  'hangingPiece',
+  'deflection',
+  'attraction',
+  'backRankMate',
+  'defensiveMove',
+  'promotion',
+  'endgame',
+  'quietMove',
+];
+
+final puzzleThemeCountsProvider = FutureProvider<Map<String, int>>((ref) async {
+  ref.watch(dataVersionProvider);
+  return ref
+      .watch(puzzleRepositoryProvider)
+      .getThemeCounts(featuredPuzzleThemes);
+});
+
+final dnaProfileProvider = FutureProvider<PlayerDnaProfile>((ref) async {
+  final games = await ref.watch(allGamesProvider.future);
+  final plies = await ref.watch(allAnalyzedPliesProvider.future);
+  final pStats = await ref.watch(puzzleStatsProvider.future);
+  return DnaProfileEngine.compute(
+    games: games,
+    analyzedPlies: plies,
+    puzzleAttempts: pStats.totalAttempts,
+    puzzleAccuracyPct: pStats.accuracyPct,
+  );
+});
+
+final dailyPuzzleProvider = FutureProvider<PuzzleRecord?>((ref) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(puzzleRepositoryProvider).getDailyPuzzle(allowNetwork: true);
+});
+
+final lessonProgressProvider =
+    FutureProvider<Map<String, LessonProgressRecord>>((ref) async {
+      ref.watch(dataVersionProvider);
+      return ref.watch(learnRepositoryProvider).getAllProgress();
+    });
+
+final progressSnapshotProvider = FutureProvider<ProgressSnapshot>((ref) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(progressRepositoryProvider).getSnapshot();
+});
+
+final coachPlanProvider = FutureProvider<CoachPlan>((ref) async {
+  final analytics = await ref.watch(analyticsSummaryProvider.future);
+  final dna = await ref.watch(dnaProfileProvider.future);
+  final pStats = await ref.watch(puzzleStatsProvider.future);
+  final lessons = await ref.watch(lessonProgressProvider.future);
+  final settings = ref.watch(settingsProvider);
+  return ref
+      .watch(coachingProvider)
+      .generatePlan(
+        analytics: analytics,
+        dna: dna,
+        puzzleStats: pStats,
+        lessonProgress: lessons,
+        dailyMinutes: settings.dailyMinutes,
+        goal: settings.coachGoal,
+        puzzleRating: settings.puzzleRating,
+      );
+});
+
+/// Helper to unlock achievements safely after meaningful user actions.
+Future<void> syncAchievements(WidgetRef ref) async {
+  final games = await ref.read(gameRepositoryProvider).getGameCount();
+  final analyzed = await ref
+      .read(gameRepositoryProvider)
+      .getAnalyzedGameCount();
+  final pStats = await ref.read(puzzleRepositoryProvider).getStats();
+  final lessons = await ref.read(learnRepositoryProvider).getAllProgress();
+  final completedLessons = lessons.values.where((l) => l.isCompleted).length;
+  final progress = await ref.read(progressRepositoryProvider).getSnapshot();
+  await ref
+      .read(progressRepositoryProvider)
+      .checkAndUnlockAchievements(
+        totalPuzzleAttempts: pStats.totalAttempts,
+        solvedPuzzles: pStats.solvedCount,
+        completedLessons: completedLessons,
+        importedGames: games,
+        analyzedGames: analyzed,
+        streakDays: progress.currentStreakDays,
+      );
+  ref.read(dataVersionProvider.notifier).bump();
+}
