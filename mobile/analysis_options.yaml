@@ -10,6 +10,7 @@ analyzer:
   exclude:
     - build/**
     - android/**
+    - third_party/**
 
 linter:
   rules:
