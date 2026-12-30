@@ -94,3 +94,29 @@ Icon font tree-shaking reduced `MaterialIcons-Regular.otf` by **99.4%** (`1,645,
 3. Review/host `docs/PRIVACY_POLICY.md` at a public URL and verify GPL-3.0 source availability link (`https://github.com/VedantVanga06/Chess-DNA`).
 4. Optionally add Play Asset Delivery / on-demand NNUE download to reduce base APK size under 40 MB.
 5. Prepare Play Store graphics, store listing, and upload `app-release.aab` to Internal Testing track.
+
+---
+
+## Chess DNA V0.2 — Premium Experience, Analysis Accuracy & Performance (`feature/chess-dna-v0.2-premium`)
+
+**Base Commit:** `3a268d4720c7bc14891f851117dc4c2f3add0c24` (`feature/chess-dna-mobile`)  
+**Version:** `0.2.0+2`
+
+### Completed V0.2 Upgrades
+- [x] **Modern UI/UX Redesign:** Shifted all headings/UI to `Plus Jakarta Sans` (tabular numerals), reserving `Newsreader` serif sparingly for brand moments. Replaced repetitive boxed cards with open-canvas hairline `DnaListGroup` rows, tightened spacing, refined Alabaster & Forest / Obsidian Pine palettes, enabled Android edge-to-edge system bars, and replaced `WdlBar` with a bulletproof `CustomPaint` bar.
+- [x] **Today Headquarters:** Added current rating & delta, next achievable rating milestone bar, single focal Continue Training CTA, live Daily Puzzle preview, review-needed loss shortcut, 7-day rolling activity strip, recent form pills, active bulk-analysis status banner, and open-canvas next lesson/recent game rows.
+- [x] **Critical Chess Correctness Fixes:**
+  - Fixed Game Review stale-arrow sync bug (`posBefore`'s `bestUci` was previously overlaid onto `posAfter`); every arrow is now legality-validated via `parseLegalUci(displayedPos, uci)` plus an explicit **Show better move** alternative-position preview.
+  - Fixed eval bar label flipping under Black orientation and unanalyzed horizontal `—` badge.
+  - Fixed checkmate `mate == 0` polarity (`1.0` / `1-0` for White mate, `0.0` / `0-1` for Black mate) in `EvalMath`, `GameAnalysisRunner`, `EvalGraph`, and `GameReviewScreen`.
+  - Fixed `EvalGraph` touch-picking index alignment and missed forced-mate classification.
+  - Prevented false `"Stockfish's top move"` claims when `playedUci != bestUci`, and added deterministic `dartchess`-verified hanging-piece & missed-free-capture explanations.
+- [x] **Game Review V0.2:** Added unmistakable `W`/`B` player bars with live material advantage, Prev/Next critical error stepper, move-quality summary pills, expandable Stockfish line, and paired move table.
+- [x] **Persistent Bulk Stockfish Analysis Queue:** Added SQLite schema v2 (`analysis_queue` table w/ safe `v1 → v2` migration), latest 5/10/25/losses/custom multi-select, Quick/Standard/Deep presets, loss prioritization, pause/resume/cancel, measured ETA, battery-saver 1-thread/cool-down tuning, real Android `BatteryManager` charging-only check (`MethodChannel`), and auto-pause on app background.
+- [x] **Analyze & DNA Upgrades:** Added `All/30d/7d` range filters, Stockfish-only phase accuracy breakdown, searchable/filterable Games tab w/ multi-select, reliable-sample opening callouts, plain-English DNA meanings, and direct one-tap drill/lesson actions.
+- [x] **Coach V0.2:** Guaranteed exact task duration sums across all budgets (`5/10/15/20/30` — e.g. `15m = 6+5+4`, fixing the prior `7+4+5=16` bug), beginner-tier adaptation (`<900` rating prioritizes piece safety, blunder checks, and longer Rapid time controls), single-row time selector, non-clipping 2×2 goals, and SQLite-persisted daily task check-offs (`coach_task_completions`).
+- [x] **Practice & Learn V0.2:** Expanded curated CC0 Lichess offline pack from **806 to 3,600** `dartchess`-validated puzzles (1,100 under rating 1000, preserving all 806 V0.1 IDs), provisional rating calibration (`K=42` while `<10` attempts), session summary dialog, and open-canvas Learn roadmap with resume badges.
+- [x] **APK Size Optimization & Release Signing:** Added optional `stockfishEmbedNnue` Gradle/CMake flag (`-DNNUE_EMBEDDING_OFF`) paired with `EngineAssetManager` (streaming download + SHA-256 verification + offline status for official Stockfish 18 NNUE files), wired persistent release signing (`key.properties` / CI secrets), and added full local JSON backup & deduplicating restore (`BackupService`).
+- [x] **Verification:** `flutter analyze` (`No issues found!`), `npm run check && npm test` (`5/5`), `content_validation_test.dart` (3,600 puzzles + 3,870 openings + 18 lessons), `domain_unit_test.dart` (`15/15`), `v02_regression_test.dart` (`10/10`), and `golden_screenshots_test.dart` (20 PNGs across light/dark/empty/320dp + 5-tab 360dp smoke test).
+- [x] **CI Dual-APK Delivery:** Updated `.github/workflows/android-apk.yml` to run all tests and build + verify + upload **both** `chess-dna-arm64-release-full-offline-apk` and `chess-dna-arm64-release-lightweight-apk`.
+

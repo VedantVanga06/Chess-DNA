@@ -180,7 +180,9 @@ class GameAnalysisRunner {
       final explanation = _buildExplanation(
         posBefore: posBefore,
         posAfter: posAfter,
+        playedUci: move.uci,
         playedSan: move.san,
+        playedBest: playedBest,
         bestSan: bestSan,
         bestUci: bestUci,
         pvUci: prevEvalWhite.pvUci,
@@ -202,7 +204,7 @@ class GameAnalysisRunner {
         bestUci: bestUci,
         bestSan: bestSan,
         evalCp: whiteEvalCp,
-        evalMate: posAfter.isCheckmate ? (isWhiteMove ? 0 : 0) : whiteEvalMate,
+        evalMate: posAfter.isCheckmate ? 0 : whiteEvalMate,
         bestEvalCp: prevEvalWhite.cp,
         bestEvalMate: prevEvalWhite.mate,
         winPctBefore: winBeforeMover,
@@ -238,7 +240,9 @@ class GameAnalysisRunner {
   String _buildExplanation({
     required Position posBefore,
     required Position posAfter,
+    required String playedUci,
     required String playedSan,
+    required bool playedBest,
     required String? bestSan,
     required String? bestUci,
     required String pvUci,
@@ -262,31 +266,32 @@ class GameAnalysisRunner {
         : '';
 
     if (classification == MoveClassification.best) {
-      return pvPreview.isNotEmpty
-          ? '$playedSan matches Stockfish’s top choice (continuation: $pvPreview).'
-          : '$playedSan matches Stockfish’s top choice.';
+      if (playedBest) {
+        return pvPreview.isNotEmpty
+            ? '$playedSan is Stockfish’s top move (line: $pvPreview).'
+            : '$playedSan is Stockfish’s top move.';
+      }
+      final altNote = bestSan != null && bestSan != playedSan
+          ? ' Stockfish slightly prefers $bestSan.'
+          : '';
+      return '$playedSan performs virtually as well as the top choice.$altNote';
     }
     if (classification == MoveClassification.excellent ||
         classification == MoveClassification.good) {
       if (bestSan != null && bestSan != playedSan && lossPct >= 2.0) {
-        return '$playedSan is solid (${lossPct.toStringAsFixed(1)}% win swing). $bestSan was slightly sharper.';
+        return '$playedSan is solid (−${lossPct.toStringAsFixed(1)}% win chance). $bestSan was slightly sharper.';
       }
       return '$playedSan keeps the position on track.';
     }
 
-    // Verified error context
+    // Verified error context — strictly deterministic facts only, never invented.
     final bestPart = bestSan != null && bestSan != playedSan
-        ? ' $bestSan was stronger'
+        ? ' Stronger: $bestSan'
         : '';
     final pvPart = pvPreview.isNotEmpty ? ' ($pvPreview)' : '';
     final cpPart = cpLoss != null && cpLoss > 0
-        ? ', about ${(cpLoss / 100).toStringAsFixed(1)} pawns'
+        ? ', ~${(cpLoss / 100).toStringAsFixed(1)} pawns'
         : '';
-
-    // Check tactical clue (heuristic check on material / mate)
-    final matDrop =
-        (materialBalanceWhite(posAfter) - materialBalanceWhite(posBefore)) *
-        (posBefore.turn == Side.white ? 1 : -1);
 
     if (mateAfterMover != null && mateAfterMover < 0) {
       return 'Engine check: $playedSan allows forced mate in ${mateAfterMover.abs()}.$bestPart$pvPart.';
@@ -294,19 +299,34 @@ class GameAnalysisRunner {
     if (mateBeforeMover != null &&
         mateBeforeMover > 0 &&
         mateAfterMover == null) {
-      return 'Missed forced mate in $mateBeforeMover. $playedSan lets the opponent escape;$bestPart$pvPart.';
+      return 'Missed forced mate in $mateBeforeMover. $playedSan lets the opponent escape.$bestPart$pvPart.';
+    }
+
+    // Deterministic board-verified reasons (checked directly via dartchess).
+    final missedCapture = detectMissedFreeCapture(posBefore, bestUci);
+    final hungAfter = detectImmediateCaptureLoss(posBefore, posAfter, playedUci);
+    final pvGain = pvUci.isNotEmpty
+        ? pvMaterialGainForMover(posBefore, pvUci, maxPlies: 4)
+        : 0;
+
+    if (hungAfter != null) {
+      return '$playedSan $hungAfter (−${lossPct.toStringAsFixed(0)}% win chance$cpPart).$bestPart$pvPart.';
+    }
+    if (missedCapture != null) {
+      return 'Missed opportunity: $missedCapture instead of $playedSan (−${lossPct.toStringAsFixed(0)}% win chance$cpPart).$bestPart$pvPart.';
     }
     if (classification == MoveClassification.missedWin) {
-      return 'Missed winning advantage: $playedSan drops win probability by ${lossPct.toStringAsFixed(0)}%$cpPart.$bestPart$pvPart.';
+      final matNote = pvGain >= 2 ? ' ($bestSan wins ~+$pvGain material)' : '';
+      return 'Missed winning advantage: $playedSan drops win probability by ${lossPct.toStringAsFixed(0)}%$cpPart.$bestPart$matNote$pvPart.';
     }
-    if (matDrop < -1) {
-      return 'Tactical alert: $playedSan gives up material or walks into a capture (${lossPct.toStringAsFixed(0)}% win swing$cpPart).$bestPart$pvPart.';
+    if (pvGain >= 2 && bestSan != null && bestSan != playedSan) {
+      return '$playedSan loses ~${lossPct.toStringAsFixed(0)}% win chance$cpPart. Engine line $bestSan wins ~$pvGain pts of material$pvPart.';
     }
     final phaseNote = phase == GamePhase.endgame
         ? 'in the endgame'
         : phase == GamePhase.opening
         ? 'in the opening'
         : 'in the middlegame';
-    return '${classification.label} $phaseNote: $playedSan loses ~${lossPct.toStringAsFixed(0)}% win chances$cpPart.$bestPart$pvPart.';
+    return '${classification.label} $phaseNote: $playedSan drops ~${lossPct.toStringAsFixed(0)}% win chance$cpPart.$bestPart$pvPart.';
   }
 }

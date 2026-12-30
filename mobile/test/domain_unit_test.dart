@@ -36,6 +36,9 @@ class _FakeEngineService implements EngineService {
   Future<void> initialize() async => initialized = true;
 
   @override
+  Future<void> configure(EngineConfig config) async {}
+
+  @override
   Future<EngineEvaluation> evaluatePosition(
     String fen, {
     required int depth,

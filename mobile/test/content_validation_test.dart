@@ -18,7 +18,7 @@ void main() {
         reason: 'starter_puzzles.json must exist',
       );
       final list = jsonDecode(file.readAsStringSync()) as List<dynamic>;
-      expect(list.length, greaterThanOrEqualTo(500));
+      expect(list.length, greaterThanOrEqualTo(3500));
 
       var invalid = 0;
       final errors = <String>[];

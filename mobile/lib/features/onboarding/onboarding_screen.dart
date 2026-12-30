@@ -64,7 +64,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Chess DNA', style: context.textStyles.titleLarge),
+                    Text(
+                      'Chess DNA',
+                      style: ChessDnaTheme.editorial(
+                        fontSize: 21,
+                        color: dna.ink,
+                      ),
+                    ),
                     Text(
                       'Know your game. Master your game.',
                       style: context.textStyles.bodySmall,
@@ -78,14 +84,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 22),
             Text(
               'Evidence-based chess improvement, built for your games.',
               style: context.textStyles.displaySmall,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Text(
-              'Local Stockfish analysis, 800+ offline tactical puzzles, interactive lessons, and honest coaching — private by design, no account or subscription required.',
+              'Local Stockfish analysis, 3,600 offline tactical puzzles, interactive lessons, and honest coaching — private by design, no account or subscription required.',
               style: context.textStyles.bodyLarge?.copyWith(
                 color: dna.inkSecondary,
               ),

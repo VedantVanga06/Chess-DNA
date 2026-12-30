@@ -42,6 +42,43 @@ class DnaDimension {
 
   bool get hasEvidence =>
       score != null && confidence != EvidenceConfidence.insufficient;
+
+  /// Direct in-app drill or lesson route mapped strictly to this dimension.
+  String get actionRoute => switch (id) {
+    'tactical' => '/practice/solve?theme=fork',
+    'opening' => '/analyze?tab=openings',
+    'middlegame' => '/learn/lesson/m1_structures',
+    'endgame' => '/practice/solve?theme=endgame',
+    'defense' => '/practice/solve?theme=defensiveMove',
+    'consistency' => '/coach',
+    'time' => '/learn/lesson/p1_time',
+    'attack' => '/practice/solve?theme=mateIn2',
+    _ => '/practice',
+  };
+
+  String get actionLabel => switch (id) {
+    'tactical' => 'Drill tactics',
+    'opening' => 'Inspect openings',
+    'middlegame' => 'Open strategy lesson',
+    'endgame' => 'Drill endgames',
+    'defense' => 'Practice defense',
+    'consistency' => 'Open routine',
+    'time' => 'Pacing lesson',
+    'attack' => 'Drill forcing lines',
+    _ => 'Practice',
+  };
+
+  String get plainMeaning => switch (id) {
+    'tactical' => 'Spotting threats, forks, pins, and avoiding hanging pieces.',
+    'opening' => 'Accuracy in the first phase after leaving opening theory.',
+    'middlegame' => 'Finding sound plans when most pieces remain on the board.',
+    'endgame' => 'Converting advantages or defending draws with fewer pieces.',
+    'defense' => 'Holding your ground accurately when the evaluation is worse.',
+    'consistency' => 'How steady your accuracy stays from game to game.',
+    'time' => 'Avoiding timeouts and rushing blunders under low clock.',
+    'attack' => 'Closing out winning positions cleanly without throwing them away.',
+    _ => '',
+  };
 }
 
 class PlayerDnaProfile {

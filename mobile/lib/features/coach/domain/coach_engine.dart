@@ -27,6 +27,7 @@ enum CoachTaskType { puzzle, lesson, review, opening }
 
 class CoachTask {
   const CoachTask({
+    required this.id,
     required this.type,
     required this.title,
     required this.minutes,
@@ -36,6 +37,7 @@ class CoachTask {
     this.lessonId,
   });
 
+  final String id;
   final CoachTaskType type;
   final String title;
   final int minutes;
@@ -53,6 +55,7 @@ class CoachPlan {
     required this.dailyTasks,
     required this.weeklyFocus,
     required this.evidenceNote,
+    this.isBeginnerTier = false,
   });
 
   final String headline;
@@ -61,6 +64,10 @@ class CoachPlan {
   final List<CoachTask> dailyTasks;
   final List<String> weeklyFocus;
   final String evidenceNote;
+  final bool isBeginnerTier;
+
+  int get totalTaskMinutes =>
+      dailyTasks.fold<int>(0, (sum, task) => sum + task.minutes);
 }
 
 /// Abstract coaching interface so optional external/AI coaches could plug in later
@@ -74,12 +81,58 @@ abstract class CoachingProvider {
     required int dailyMinutes,
     required CoachGoal goal,
     required int puzzleRating,
+    int? currentPlayerRating,
   });
 }
 
 /// Deterministic, transparent, zero-API-key evidence-based Chess DNA coach.
 class RuleBasedCoachEngine implements CoachingProvider {
   const RuleBasedCoachEngine();
+
+  /// Computes exact non-negative durations `(puzzle, lesson, review)` whose sum
+  /// strictly equals [totalMinutes].
+  static (int puzzle, int lesson, int review) allocateMinutes(
+    int totalMinutes, {
+    required bool hasLesson,
+    required bool hasReview,
+  }) {
+    final total = totalMinutes.clamp(5, 60);
+    if (total <= 5) return (total, 0, 0);
+    if (!hasLesson && !hasReview) return (total, 0, 0);
+
+    if (hasLesson && hasReview) {
+      return switch (total) {
+        10 => (4, 3, 3),
+        15 => (6, 5, 4),
+        20 => (8, 7, 5),
+        30 => (12, 10, 8),
+        _ => () {
+          final review = (total * 0.27).round().clamp(1, total - 2);
+          final lesson = (total * 0.33).round().clamp(1, total - review - 1);
+          final puzzle = total - review - lesson;
+          return (puzzle, lesson, review);
+        }(),
+      };
+    }
+    if (hasLesson) {
+      final lesson = switch (total) {
+        10 => 5,
+        15 => 7,
+        20 => 9,
+        30 => 14,
+        _ => (total * 0.45).round().clamp(1, total - 1),
+      };
+      return (total - lesson, lesson, 0);
+    }
+    final review = switch (total) {
+      10 => 4,
+      15 => 6,
+      20 => 8,
+      30 => 12,
+      _ => (total * 0.40).round().clamp(1, total - 1),
+    };
+    return (total - review, 0, review);
+  }
 
   @override
   CoachPlan generatePlan({
@@ -90,19 +143,33 @@ class RuleBasedCoachEngine implements CoachingProvider {
     required int dailyMinutes,
     required CoachGoal goal,
     required int puzzleRating,
+    int? currentPlayerRating,
   }) {
-    final minutes = dailyMinutes.clamp(5, 30);
+    final minutes = dailyMinutes.clamp(5, 60);
+    final isBeginner =
+        (currentPlayerRating != null && currentPlayerRating < 900) ||
+        (analytics.totalGames == 0 && puzzleStats.totalAttempts < 5);
+    final isProvisionalPuzzle = puzzleStats.totalAttempts < 10;
+
     final tasks = <CoachTask>[];
     final weekly = <String>[];
 
-    // Pick next unfinished lesson relevant to user's weakness/goal
+    // Pick next unfinished lesson tailored to rating band & evidence.
     ChessLesson? nextLesson;
     String lessonReason;
 
     if (analytics.totalGames == 0) {
-      // Strong first-time user beginner path without inventing weaknesses
       nextLesson = _firstUnfinished(lessonProgress, [1, 2, 3]);
-      lessonReason = 'No games imported yet — starting with core foundations builds strong instincts immediately.';
+      lessonReason =
+          'No games imported yet — starting with core foundations builds strong instincts immediately.';
+    } else if (isBeginner) {
+      // Lower-rated players gain most from piece safety, checks/captures, and blunder checks.
+      nextLesson =
+          _firstUnfinished(lessonProgress, [1, 3, 6]) ??
+          _firstUnfinished(lessonProgress, [2, 5, 4]);
+      lessonReason = currentPlayerRating != null
+          ? 'Tailored for your ~$currentPlayerRating rating: securing pieces and basic tactics prevent the biggest point swings.'
+          : 'Core piece-safety and basic tactical checks deliver the fastest practical gains.';
     } else if (goal == CoachGoal.endgames || _isWeakest(dna, 'endgame')) {
       nextLesson =
           _firstUnfinished(lessonProgress, [5, 6, 4]) ??
@@ -131,7 +198,7 @@ class RuleBasedCoachEngine implements CoachingProvider {
           'Balanced progression through the next uncompleted curriculum topic.';
     }
 
-    // Identify weakest puzzle theme if enough attempts exist
+    // Identify weakest puzzle theme if enough attempts exist.
     String? weakTheme;
     double? weakThemeAcc;
     for (final e in puzzleStats.themeAccuracy.entries) {
@@ -141,38 +208,29 @@ class RuleBasedCoachEngine implements CoachingProvider {
       }
     }
 
-    // Allocate timed blocks summing cleanly to the chosen daily budget
-    if (minutes <= 5) {
-      tasks.add(
-        CoachTask(
-          type: CoachTaskType.puzzle,
-          title: puzzleStats.dueReviewCount > 0
-              ? 'Review due tactical mistakes'
-              : (weakTheme != null
-                    ? 'Focused ${_prettyTheme(weakTheme)} drills'
-                    : 'Daily tactical warm-up'),
-          minutes: 5,
-          whyRecommended: puzzleStats.dueReviewCount > 0
-              ? '${puzzleStats.dueReviewCount} spaced-repetition puzzle(s) are due today.'
-              : (weakTheme != null
-                    ? 'Accuracy in ${_prettyTheme(weakTheme)} is ${weakThemeAcc!.toStringAsFixed(0)}% across recent attempts.'
-                    : 'Short daily calculation keeps pattern recognition sharp without fatigue.'),
-          route: puzzleStats.dueReviewCount > 0
-              ? '/practice/solve?mode=review'
-              : '/practice/solve?mode=daily',
-          themeFilter: weakTheme,
-        ),
-      );
-    } else {
-      final puzzleMin = minutes >= 20 ? 10 : (minutes >= 15 ? 7 : 5);
-      final reviewMin = (analytics.totalGames > 0 && minutes >= 15)
-          ? (minutes >= 30 ? 10 : 5)
-          : 0;
-      final lessonMin = (minutes - puzzleMin - reviewMin).clamp(4, 15);
+    // Check fast time-control share (Blitz/Bullet) to advise longer games for beginners.
+    final fastGames = analytics.bySpeed
+        .where(
+          (s) =>
+              s.label.toLowerCase() == 'blitz' ||
+              s.label.toLowerCase() == 'bullet',
+        )
+        .fold<int>(0, (acc, s) => acc + s.games);
+    final playsMostlyFast =
+        analytics.totalGames >= 5 && (fastGames / analytics.totalGames) >= 0.60;
 
+    final includeReview = analytics.totalGames > 0 && minutes >= 15;
+    final (puzzleMin, lessonMin, reviewMin) = allocateMinutes(
+      minutes,
+      hasLesson: nextLesson != null && minutes >= 10,
+      hasReview: includeReview,
+    );
+
+    if (puzzleMin > 0) {
       if (puzzleStats.dueReviewCount > 0) {
         tasks.add(
           CoachTask(
+            id: 'puzzle_review_due',
             type: CoachTaskType.puzzle,
             title: 'Spaced-repetition mistake review',
             minutes: puzzleMin,
@@ -181,122 +239,170 @@ class RuleBasedCoachEngine implements CoachingProvider {
             route: '/practice/solve?mode=review',
           ),
         );
-      } else {
-        final chosenTheme =
-            weakTheme ?? (goal == CoachGoal.endgames ? 'endgame' : 'fork');
-        final themeWhy = weakTheme != null
-            ? 'Your recent accuracy on ${_prettyTheme(weakTheme)} is ${weakThemeAcc!.toStringAsFixed(0)}% — targeting weak motifs pays off fastest.'
-            : 'Building core forcing patterns around your ~$puzzleRating puzzle rating.';
+      } else if (isProvisionalPuzzle && isBeginner) {
         tasks.add(
           CoachTask(
+            id: 'puzzle_beginner_warmup',
+            type: CoachTaskType.puzzle,
+            title: 'Beginner checkmate & piece safety',
+            minutes: puzzleMin,
+            whyRecommended: puzzleStats.totalAttempts == 0
+                ? 'Start with approachable hanging-piece and mate-in-1 puzzles to calibrate your puzzle rating.'
+                : '${puzzleStats.totalAttempts}/10 calibration attempts complete — puzzle rating is still provisional.',
+            route: '/practice/solve?difficulty=beginner',
+            themeFilter: 'hangingPiece',
+          ),
+        );
+      } else {
+        final chosenTheme =
+            weakTheme ??
+            (isBeginner
+                ? 'hangingPiece'
+                : (goal == CoachGoal.endgames ? 'endgame' : 'fork'));
+        final themeWhy = weakTheme != null
+            ? 'Your recent accuracy on ${_prettyTheme(weakTheme)} is ${weakThemeAcc!.toStringAsFixed(0)}% — targeting weak motifs pays off fastest.'
+            : (isBeginner
+                  ? 'Spotting undefended pieces before moving is the highest-impact habit below 900.'
+                  : 'Building forcing patterns around your ${isProvisionalPuzzle ? 'provisional ' : ''}$puzzleRating puzzle rating.');
+        tasks.add(
+          CoachTask(
+            id: 'puzzle_$chosenTheme',
             type: CoachTaskType.puzzle,
             title: 'Practice: ${_prettyTheme(chosenTheme)}',
             minutes: puzzleMin,
             whyRecommended: themeWhy,
-            route: '/practice/solve?theme=$chosenTheme',
+            route: isBeginner && weakTheme == null
+                ? '/practice/solve?theme=$chosenTheme&difficulty=beginner'
+                : '/practice/solve?theme=$chosenTheme',
             themeFilter: chosenTheme,
           ),
         );
       }
+    }
 
-      if (nextLesson != null) {
+    if (lessonMin > 0 && nextLesson != null) {
+      tasks.add(
+        CoachTask(
+          id: 'lesson_${nextLesson.id}',
+          type: CoachTaskType.lesson,
+          title: nextLesson.title,
+          minutes: lessonMin,
+          whyRecommended: lessonReason,
+          route: '/learn/lesson/${nextLesson.id}',
+          lessonId: nextLesson.id,
+        ),
+      );
+    }
+
+    if (reviewMin > 0) {
+      final focusOp = analytics.focusOpening;
+      final unanalyzedCount = analytics.totalGames - analytics.analyzedCount;
+      if (focusOp != null && goal == CoachGoal.openings && !focusOp.isLowSample) {
         tasks.add(
           CoachTask(
-            type: CoachTaskType.lesson,
-            title: nextLesson.title,
-            minutes: lessonMin,
-            whyRecommended: lessonReason,
-            route: '/learn/lesson/${nextLesson.id}',
-            lessonId: nextLesson.id,
+            id: 'opening_${focusOp.eco ?? focusOp.label}',
+            type: CoachTaskType.opening,
+            title: 'Inspect ${focusOp.label} games',
+            minutes: reviewMin,
+            whyRecommended:
+                '${focusOp.winRate.toStringAsFixed(0)}% wins across ${focusOp.games} games — check early mistakes before changing openings.',
+            route: '/analyze?tab=openings',
+          ),
+        );
+      } else {
+        tasks.add(
+          CoachTask(
+            id: 'review_bulk_or_game',
+            type: CoachTaskType.review,
+            title: unanalyzedCount >= 5
+                ? 'Analyze & review recent losses'
+                : 'Review 1 critical turning point',
+            minutes: reviewMin,
+            whyRecommended: unanalyzedCount > 0
+                ? '$unanalyzedCount imported game(s) lack engine analysis. Use bulk Quick scan or review your latest loss move-by-move.'
+                : 'Revisit a critical turning point and retry the move before checking Stockfish’s line.',
+            route: '/analyze?tab=games',
           ),
         );
       }
-
-      if (reviewMin > 0) {
-        final focusOp = analytics.focusOpening;
-        if (focusOp != null && goal == CoachGoal.openings) {
-          tasks.add(
-            CoachTask(
-              type: CoachTaskType.opening,
-              title: 'Inspect ${focusOp.label} games',
-              minutes: reviewMin,
-              whyRecommended:
-                  '${focusOp.winRate.toStringAsFixed(0)}% win rate in ${focusOp.games} games (small-sample hint; check early mistakes before changing openings).',
-              route: '/analyze?tab=openings',
-            ),
-          );
-        } else {
-          tasks.add(
-            CoachTask(
-              type: CoachTaskType.review,
-              title: 'Review 1 recent game with Stockfish',
-              minutes: reviewMin,
-              whyRecommended: analytics.analyzedCount < analytics.totalGames
-                  ? '${analytics.totalGames - analytics.analyzedCount} imported game(s) still lack engine analysis. Finding 1–2 turning points beats endless blitz.'
-                  : 'Revisit a critical turning point and retry the move before viewing the engine line.',
-              route: '/analyze?tab=games',
-            ),
-          );
-        }
-      }
     }
 
-    // Build honest weekly focus bullets
+    // Build honest, actionable weekly focus bullets
     if (analytics.totalGames == 0) {
       weekly.add(
-        'Import your Chess.com or Lichess games so recommendations adapt to real mistakes.',
+        'Import your Chess.com or Lichess games so coaching adapts to your actual positions.',
       );
       weekly.add(
-        'Solve 5–10 daily puzzles to establish an accurate starting puzzle rating.',
+        'Complete 5–10 starter puzzles to replace the provisional starting puzzle rating.',
       );
-      weekly.add('Complete Level 1 & 2 interactive lessons at your own pace.');
+      weekly.add('Finish Level 1 Foundations interactive lessons at your own pace.');
     } else {
-      if (analytics.analyzedCount < 3) {
+      if (analytics.analyzedCount < 5) {
         weekly.add(
-          'Run Quick Stockfish analysis on at least 3 games to unlock phase & DNA scores.',
+          'Queue Quick Stockfish analysis on 5–10 recent games (${analytics.analyzedCount} analyzed so far) to unlock full DNA evidence.',
         );
       }
-      if (analytics.focusOpening != null) {
+      if (isBeginner) {
         weekly.add(
-          'Review losses in ${analytics.focusOpening!.label} (${analytics.focusOpening!.games} games) — verify whether early moves or middlegame tactics caused drops.',
+          'Before every move, run a 3-second check: checks, captures, and undefended pieces.',
+        );
+      }
+      if (playsMostlyFast && (isBeginner || goal == CoachGoal.reduceBlunders)) {
+        weekly.add(
+          'Most imported games are Blitz/Bullet ($fastGames/${analytics.totalGames}). Mix in 10+0 or 15+10 Rapid so you have time to spot threats.',
+        );
+      }
+      if (analytics.focusOpening != null && !analytics.focusOpening!.isLowSample) {
+        weekly.add(
+          'Review losses in ${analytics.focusOpening!.label} (${analytics.focusOpening!.games} games) — verify whether early moves or middlegame blunders caused drops.',
         );
       }
       if (weakTheme != null) {
         weekly.add(
-          'Drill ${_prettyTheme(weakTheme)} puzzles until accuracy rises above 70%.',
+          'Drill ${_prettyTheme(weakTheme)} puzzles until accuracy holds above 70%.',
         );
       }
       if (analytics.timeManagement != null &&
           analytics.timeManagement!.lowTimeGames >= 2) {
         weekly.add(
-          'Watch clock pacing: ${analytics.timeManagement!.lowTimeGames} recent games dipped into low time (<10% remaining).',
+          'Watch clock pacing: ${analytics.timeManagement!.lowTimeGames} games dipped under 10% time remaining.',
         );
       }
       if (weekly.isEmpty) {
         weekly.add(
-          'Maintain daily puzzle consistency and review your toughest game of the week.',
+          'Keep steady daily puzzle practice and review your toughest loss each week.',
         );
       }
     }
 
     final topPriority = dna.priorities.firstOrNull;
     final headline = analytics.totalGames == 0
-        ? 'Start with fundamentals & daily tactics'
-        : (topPriority != null
-              ? 'Focus on ${topPriority.label.toLowerCase()}'
-              : 'Build your analyzed evidence base');
+        ? 'Build fundamentals & daily tactics'
+        : (isBeginner && analytics.analyzedCount < 3
+              ? 'Stop one-move blunders first'
+              : (topPriority != null
+                    ? 'Focus on ${topPriority.label.toLowerCase()}'
+                    : 'Analyze more games to unlock priorities'));
 
     final evidence = analytics.totalGames == 0
-        ? 'Beginner starter plan (no external games imported yet — no weaknesses invented).'
-        : 'Generated from ${analytics.totalGames} games (${analytics.analyzedCount} Stockfish-analyzed), ${puzzleStats.totalAttempts} puzzle attempts, and ${lessonProgress.values.where((p) => p.isCompleted).length} completed lessons.';
+        ? 'Beginner starter plan — no external games imported yet, so no weaknesses are invented.'
+        : 'Based on ${analytics.totalGames} games (${analytics.analyzedCount} analyzed), '
+              '${puzzleStats.totalAttempts} puzzle attempts${isProvisionalPuzzle ? ' (provisional rating)' : ''}, '
+              '${currentPlayerRating != null ? '~$currentPlayerRating rating, ' : ''}'
+              'and ${lessonProgress.values.where((p) => p.isCompleted).length} completed lessons.';
 
     return CoachPlan(
       headline: headline,
-      prioritySummary: topPriority?.insight ?? 'Consistent short sessions combining tactical recall and one reviewed game drive steady growth.',
+      prioritySummary:
+          (isBeginner && analytics.analyzedCount < 3)
+              ? 'Only ${analytics.analyzedCount} game(s) are analyzed so far. At ~$currentPlayerRating, scanning hanging pieces and reviewing 5 recent losses gives the clearest next steps.'
+              : (topPriority?.insight ??
+                    'Consistent short sessions combining targeted tactics and one reviewed game drive steady growth.'),
       durationMinutes: minutes,
       dailyTasks: tasks,
       weeklyFocus: weekly,
       evidenceNote: evidence,
+      isBeginnerTier: isBeginner,
     );
   }
 

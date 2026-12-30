@@ -1,6 +1,6 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/state/app_providers.dart';
 import '../../../core/theme/chess_dna_theme.dart';
@@ -8,6 +8,8 @@ import '../../../core/widgets/common_widgets.dart';
 import '../../../core/widgets/main_scaffold.dart';
 import '../domain/coach_engine.dart';
 
+/// V0.2 Coach screen: exact duration budget control, non-clipping goal selector,
+/// interactive task completion tracking, beginner-aware guidance, and weekly plan.
 class CoachScreen extends ConsumerWidget {
   const CoachScreen({super.key});
 
@@ -16,6 +18,8 @@ class CoachScreen extends ConsumerWidget {
     final dna = context.dna;
     final settings = ref.watch(settingsProvider);
     final planAsync = ref.watch(coachPlanProvider);
+    final completedIds =
+        ref.watch(coachCompletedTasksProvider).value ?? const <String>{};
 
     return Scaffold(
       appBar: AppBar(
@@ -23,196 +27,258 @@ class CoachScreen extends ConsumerWidget {
         actions: const [TopBarActions()],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 30),
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 28),
         children: [
-          // Time budget & goal controls
-          DnaSurface(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Daily time budget', style: context.textStyles.titleSmall),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [5, 10, 15, 20, 30].map((m) {
-                    return ChoiceChip(
-                      label: Text('$m min'),
-                      selected: settings.dailyMinutes == m,
-                      onSelected: (_) => ref
-                          .read(settingsProvider.notifier)
-                          .patch((s) => s.copyWith(dailyMinutes: m)),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 12),
-                Text('Improvement goal', style: context.textStyles.titleSmall),
-                const SizedBox(height: 8),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: CoachGoal.values.map((g) {
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(g.label),
-                          selected: settings.coachGoal == g,
-                          onSelected: (_) => ref
-                              .read(settingsProvider.notifier)
-                              .patch((s) => s.copyWith(coachGoal: g)),
+          // Single-row compact time budget selector (never wraps awkwardly)
+          Text('Daily time budget', style: context.textStyles.titleSmall),
+          const SizedBox(height: 6),
+          Row(
+            children: [5, 10, 15, 20, 30].map((m) {
+              final selected = settings.dailyMinutes == m;
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: m == 30 ? 0 : 6),
+                  child: InkWell(
+                    onTap: () => ref
+                        .read(settingsProvider.notifier)
+                        .patch((s) => s.copyWith(dailyMinutes: m)),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: selected ? dna.primary : dna.surfaceMuted,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '${m}m',
+                        style: context.textStyles.labelMedium?.copyWith(
+                          color: selected ? dna.onPrimary : dna.inkSecondary,
+                          fontWeight: FontWeight.w700,
                         ),
-                      );
-                    }).toList(),
+                      ),
+                    ),
                   ),
                 ),
-              ],
-            ),
+              );
+            }).toList(),
           ),
+          const SizedBox(height: 12),
 
-          const SizedBox(height: 18),
+          // Non-clipping wrapped goal chips
+          Text('Improvement goal', style: context.textStyles.titleSmall),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: CoachGoal.values.map((g) {
+              return ChoiceChip(
+                label: Text(g.label),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                selected: settings.coachGoal == g,
+                onSelected: (_) => ref
+                    .read(settingsProvider.notifier)
+                    .patch((s) => s.copyWith(coachGoal: g)),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 14),
 
           planAsync.when(
             loading: () => const DnaLoadingBlock(label: 'Building your plan…'),
             error: (e, _) => DnaErrorState(message: e.toString()),
-            data: (plan) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
+            data: (plan) {
+              final doneMinutes = plan.dailyTasks
+                  .where((t) => completedIds.contains(t.id))
+                  .fold<int>(0, (s, t) => s + t.minutes);
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DnaSurface(
                     color: dna.primarySoft,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: dna.primary.withValues(alpha: 0.25),
+                    borderColor: dna.primary.withValues(alpha: 0.25),
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            EyebrowLabel(
+                              plan.isBeginnerTier
+                                  ? 'Beginner focus'
+                                  : 'Evidence-based focus',
+                              color: dna.primary,
+                            ),
+                            const Spacer(),
+                            DnaTag(
+                              label:
+                                  '$doneMinutes/${plan.totalTaskMinutes}m done',
+                              color: dna.primary,
+                              backgroundColor: dna.surface,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          plan.headline,
+                          style: context.textStyles.headlineSmall,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          plan.prioritySummary,
+                          style: context.textStyles.bodyMedium?.copyWith(
+                            color: dna.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          plan.evidenceNote,
+                          style: context.textStyles.bodySmall,
+                        ),
+                      ],
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      EyebrowLabel('Evidence-based focus', color: dna.primary),
-                      const SizedBox(height: 6),
-                      Text(
-                        plan.headline,
-                        style: context.textStyles.headlineSmall,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        plan.prioritySummary,
-                        style: context.textStyles.bodyMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        plan.evidenceNote,
-                        style: context.textStyles.bodySmall,
-                      ),
-                    ],
+                  const SizedBox(height: 16),
+                  SectionHeader(
+                    title: 'Today’s ${plan.totalTaskMinutes}-minute plan',
+                    subtitle:
+                        '${plan.dailyTasks.map((t) => '${t.minutes}m').join(' + ')} = ${plan.totalTaskMinutes} min exact',
                   ),
-                ),
-                const SizedBox(height: 18),
-                SectionHeader(
-                  title: 'Today’s ${plan.durationMinutes}-minute routine',
-                  subtitle: 'Every task explains why it was picked',
-                ),
-                const SizedBox(height: 10),
-                ...plan.dailyTasks.map(
-                  (t) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: DnaSurface(
-                      padding: const EdgeInsets.all(14),
-                      onTap: () => context.push(t.route),
-                      child: Column(
+                  const SizedBox(height: 6),
+                  DnaListGroup(
+                    children: plan.dailyTasks.map((t) {
+                      final isDone = completedIds.contains(t.id);
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 32,
+                                minHeight: 32,
+                              ),
+                              tooltip: isDone
+                                  ? 'Mark incomplete'
+                                  : 'Mark complete',
+                              onPressed: () async {
+                                await ref
+                                    .read(progressRepositoryProvider)
+                                    .toggleCoachTaskCompleted(
+                                      t.id,
+                                      durationMinutes: t.minutes,
+                                    );
+                                ref.read(dataVersionProvider.notifier).bump();
+                              },
+                              icon: Icon(
+                                isDone
+                                    ? Icons.check_circle_rounded
+                                    : Icons.radio_button_unchecked_rounded,
+                                color: isDone ? dna.win : dna.inkMuted,
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: InkWell(
+                                onTap: () => context.push(t.route),
+                                borderRadius: BorderRadius.circular(8),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          _iconFor(t.type),
+                                          size: 16,
+                                          color: isDone
+                                              ? dna.win
+                                              : dna.primary,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Expanded(
+                                          child: Text(
+                                            t.title,
+                                            style: context
+                                                .textStyles
+                                                .titleMedium
+                                                ?.copyWith(
+                                                  decoration: isDone
+                                                      ? TextDecoration
+                                                            .lineThrough
+                                                      : null,
+                                                ),
+                                          ),
+                                        ),
+                                        DnaTag(label: '${t.minutes} min'),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      t.whyRecommended,
+                                      style: context.textStyles.bodySmall,
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      'Start session →',
+                                      style: context.textStyles.labelMedium
+                                          ?.copyWith(
+                                            color: dna.primary,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  const SectionHeader(title: 'Weekly improvement targets'),
+                  const SizedBox(height: 6),
+                  ...plan.weeklyFocus.map(
+                    (item) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Icon(
-                                _iconFor(t.type),
-                                size: 20,
-                                color: dna.primary,
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Container(
+                              width: 5,
+                              height: 5,
+                              decoration: BoxDecoration(
+                                color: dna.accent,
+                                shape: BoxShape.circle,
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  t.title,
-                                  style: context.textStyles.titleMedium,
-                                ),
-                              ),
-                              DnaTag(label: '${t.minutes} min'),
-                            ],
+                            ),
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            t.whyRecommended,
-                            style: context.textStyles.bodyMedium,
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Text(
-                                'Start session',
-                                style: context.textStyles.labelLarge?.copyWith(
-                                  color: dna.primary,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 15,
-                                color: dna.primary,
-                              ),
-                            ],
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              item,
+                              style: context.textStyles.bodyMedium,
+                            ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                const SectionHeader(title: 'Weekly improvement plan'),
-                const SizedBox(height: 8),
-                DnaSurface(
-                  child: Column(
-                    children: plan.weeklyFocus
-                        .map(
-                          (item) => Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      color: dna.accent,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    item,
-                                    style: context.textStyles.bodyMedium,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        )
-                        .toList(),
+                  const SizedBox(height: 12),
+                  Text(
+                    '100% deterministic local rules — no paid AI APIs or guaranteed rating promises.',
+                    style: context.textStyles.bodySmall,
+                    textAlign: TextAlign.center,
                   ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Chess DNA coaching runs 100% locally with deterministic rules — no paid AI APIs or false rating promises.',
-                  style: context.textStyles.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
+                ],
+              );
+            },
           ),
         ],
       ),

@@ -72,7 +72,7 @@ class LegalScreen extends StatelessWidget {
     _section(
       context,
       'Stockfish 18 (package: stockfish) — GPL-3.0',
-      'Local chess analysis engine compiled for Android via Dart FFI. Copyright © Stockfish developers. Modified/distributed under GPL-3.0.',
+      'Local chess analysis engine compiled for Android via Dart FFI. Copyright © Stockfish developers. Modified/distributed under GPL-3.0. Optional lightweight builds download official NNUE weights from tests.stockfishchess.org with SHA-256 verification.',
     ),
     _section(
       context,
@@ -82,7 +82,7 @@ class LegalScreen extends StatelessWidget {
     _section(
       context,
       'Lichess Puzzle Database — CC0 Public Domain',
-      'The bundled offline starter pack (~806 curated tactical puzzles) is derived from database.lichess.org/lichess_db_puzzle.csv.zst, released under Creative Commons CC0.',
+      'The bundled offline pack (3,600 curated & dartchess-validated tactical puzzles) is derived from database.lichess.org/lichess_db_puzzle.csv.zst, released under Creative Commons CC0.',
     ),
     _section(
       context,
@@ -98,6 +98,11 @@ class LegalScreen extends StatelessWidget {
       context,
       'Accuracy Metric Attribution',
       'Win-probability and move-accuracy curves use formulas published openly by Lichess.org. They are distinct from Chess.com’s proprietary CAPS accuracy metric.',
+    ),
+    _section(
+      context,
+      'Other Permissive Packages',
+      'crypto, flutter_riverpod, go_router, sqflite, http, fl_chart, file_picker, share_plus, shared_preferences, intl, collection, url_launcher, uuid (BSD/MIT/Apache-2.0).',
     ),
   ];
 

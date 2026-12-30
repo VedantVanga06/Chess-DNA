@@ -53,6 +53,7 @@ Future<void> _loadBundledFonts() async {
 
   await load('Newsreader', 'assets/fonts/Newsreader.ttf');
   await load('PlusJakartaSans', 'assets/fonts/PlusJakartaSans.ttf');
+  await load('Roboto', 'assets/fonts/PlusJakartaSans.ttf');
   await load('JetBrainsMono', 'assets/fonts/JetBrainsMono.ttf');
   const iconFontPath =
       '/opt/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
@@ -313,6 +314,23 @@ void main() {
         settingsRepo: settingsRepo,
         openings: openings,
       );
+      await capture(
+        tester,
+        const AnalyzeScreen(initialTab: 'games'),
+        name: 'analyze_games_light',
+        db: db,
+        settingsRepo: settingsRepo,
+        openings: openings,
+      );
+      await capture(
+        tester,
+        const AnalyzeScreen(initialTab: 'overview'),
+        name: 'analyze_overview_dark',
+        db: db,
+        settingsRepo: settingsRepo,
+        openings: openings,
+        dark: true,
+      );
       if (firstGameId != null) {
         await capture(
           tester,
@@ -371,6 +389,15 @@ void main() {
         db: db,
         settingsRepo: settingsRepo,
         openings: openings,
+      );
+      await capture(
+        tester,
+        const CoachScreen(),
+        name: 'coach_dark',
+        db: db,
+        settingsRepo: settingsRepo,
+        openings: openings,
+        dark: true,
       );
       await capture(
         tester,

@@ -8,7 +8,7 @@ import 'package:sqflite/sqflite.dart';
 class AppDatabase {
   AppDatabase._(this._db);
 
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static const String defaultFileName = 'chess_dna.db';
 
   final Database _db;
@@ -256,6 +256,38 @@ class AppDatabase {
         unlocked_at INTEGER NOT NULL
       )
     ''');
+
+    await _createV2Tables(db);
+  }
+
+  static Future<void> _createV2Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS analysis_queue (
+        game_id TEXT PRIMARY KEY,
+        mode TEXT NOT NULL,
+        priority INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'pending',
+        force_reanalyze INTEGER NOT NULL DEFAULT 0,
+        completed_plies INTEGER NOT NULL DEFAULT 0,
+        total_plies INTEGER NOT NULL DEFAULT 0,
+        error_message TEXT,
+        enqueued_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_analysis_queue_status ON analysis_queue(status, priority DESC, enqueued_at ASC)',
+    );
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS coach_task_completions (
+        day_key TEXT NOT NULL,
+        task_id TEXT NOT NULL,
+        completed_at INTEGER NOT NULL,
+        PRIMARY KEY (day_key, task_id)
+      )
+    ''');
   }
 
   static Future<void> _onUpgrade(
@@ -263,7 +295,9 @@ class AppDatabase {
     int oldVersion,
     int newVersion,
   ) async {
-    // Future schema migrations live here, guarded by `if (oldVersion < N)`.
+    if (oldVersion < 2) {
+      await _createV2Tables(db);
+    }
   }
 
   /// Removes all user data while preserving schema structure.
@@ -285,6 +319,8 @@ class AppDatabase {
       await txn.delete('training_logs');
       await txn.delete('coach_plans');
       await txn.delete('achievements');
+      await txn.delete('analysis_queue');
+      await txn.delete('coach_task_completions');
     });
   }
 

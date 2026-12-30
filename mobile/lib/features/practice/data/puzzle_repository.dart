@@ -52,13 +52,16 @@ class PuzzleRepository {
   final ApiClient _api;
   Database get _db => _appDb.raw;
 
-  /// Seeds the curated 806-puzzle CC0 Lichess starter pack into SQLite if empty.
+  /// Seeds the curated 3,600-puzzle CC0 Lichess starter pack into SQLite.
+  ///
+  /// Uses `ConflictAlgorithm.ignore` so upgrades from V0.1 (806 puzzles) seamlessly
+  /// add new puzzles while keeping all existing user `puzzle_progress` rows intact.
   Future<int> ensureStarterPackSeeded() async {
     final res = await _db.rawQuery(
       "SELECT COUNT(*) AS c FROM puzzles WHERE source = 'lichess_starter'",
     );
     final existing = Sqflite.firstIntValue(res) ?? 0;
-    if (existing >= 100) return existing;
+    if (existing >= 3000) return existing;
 
     final raw = await rootBundle.loadString(
       'assets/puzzles/starter_puzzles.json',
@@ -298,6 +301,7 @@ class PuzzleRepository {
     required bool usedHint,
     required int timeMs,
     required int currentRating,
+    bool isProvisional = false,
   }) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     final newRating = EvalMath.updatePuzzleRating(
@@ -305,6 +309,7 @@ class PuzzleRepository {
       puzzleRating: puzzle.rating,
       solved: solved,
       usedHint: usedHint,
+      isProvisional: isProvisional,
     );
 
     await _db.transaction((txn) async {

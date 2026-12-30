@@ -26,5 +26,11 @@ else()
   endif()
 endif()
 
-file(DOWNLOAD https://tests.stockfishchess.org/api/nn/nn-c288c895ea92.nnue ${CMAKE_BINARY_DIR}/nn-c288c895ea92.nnue)
-file(DOWNLOAD https://tests.stockfishchess.org/api/nn/nn-37f18f62d772.nnue ${CMAKE_BINARY_DIR}/nn-37f18f62d772.nnue)
+option(STOCKFISH_EMBED_NNUE "Embed Stockfish NNUE weights inside libstockfish.so" ON)
+
+if(STOCKFISH_EMBED_NNUE)
+  file(DOWNLOAD https://tests.stockfishchess.org/api/nn/nn-c288c895ea92.nnue ${CMAKE_BINARY_DIR}/nn-c288c895ea92.nnue)
+  file(DOWNLOAD https://tests.stockfishchess.org/api/nn/nn-37f18f62d772.nnue ${CMAKE_BINARY_DIR}/nn-37f18f62d772.nnue)
+else()
+  target_compile_definitions(stockfish PRIVATE NNUE_EMBEDDING_OFF)
+endif()

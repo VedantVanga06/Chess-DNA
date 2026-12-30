@@ -58,7 +58,7 @@ flowchart TD
     State --> Engine["EngineService (Stockfish 18 via FFI + Cancelable Queue)"]
 ```
 
-## 3. Database Schema (SQLite v1)
+## 3. Database Schema (SQLite v2, backward-compatible migration from v1)
 
 Core tables with explicit foreign keys, indexes, and transactional migrations:
 
@@ -74,6 +74,8 @@ Core tables with explicit foreign keys, indexes, and transactional migrations:
 10. `rating_snapshots` — Rating points over time (`id`, `profile_id`, `platform`, `speed`, `rating`, `recorded_at`, `game_id`).
 11. `sync_checkpoints` — Incremental sync state per profile/archive month (`profile_id`, `archive_key`, `fetched_at`, `game_count`, `is_complete`).
 12. `achievements` — Earned milestone badges (`id`, `unlocked_at`).
+13. `analysis_queue` *(v2)* — Persistent foreground bulk Stockfish analysis queue (`game_id`, `mode`, `priority`, `status`, `force_reanalyze`, `completed_plies`, `total_plies`, `error_message`, `enqueued_at`, `updated_at`).
+14. `coach_task_completions` *(v2)* — Daily checked-off Coach task IDs (`day_key`, `task_id`, `completed_at`).
 
 ## 4. Background Execution & Isolates
 

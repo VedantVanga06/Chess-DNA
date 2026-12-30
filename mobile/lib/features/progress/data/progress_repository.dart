@@ -201,4 +201,51 @@ class ProgressRepository {
     }
     return (cur, longest);
   }
+
+  /// Returns IDs of Coach tasks checked off today (`coach_task_completions`).
+  Future<Set<String>> getCompletedCoachTaskIds({DateTime? date}) async {
+    final dk = Formatters.dayKey(date ?? DateTime.now());
+    final rows = await _db.query(
+      'coach_task_completions',
+      columns: ['task_id'],
+      where: 'day_key = ?',
+      whereArgs: [dk],
+    );
+    return rows.map((r) => r['task_id']! as String).toSet();
+  }
+
+  /// Toggles completion state for a Coach task on [date] and logs real activity on check.
+  Future<bool> toggleCoachTaskCompleted(
+    String taskId, {
+    int durationMinutes = 5,
+    DateTime? date,
+  }) async {
+    final now = date ?? DateTime.now();
+    final dk = Formatters.dayKey(now);
+    final existing = await _db.query(
+      'coach_task_completions',
+      where: 'day_key = ? AND task_id = ?',
+      whereArgs: [dk, taskId],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) {
+      await _db.delete(
+        'coach_task_completions',
+        where: 'day_key = ? AND task_id = ?',
+        whereArgs: [dk, taskId],
+      );
+      return false;
+    }
+    await _db.insert('coach_task_completions', {
+      'day_key': dk,
+      'task_id': taskId,
+      'completed_at': now.millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await logActivity(
+      activityType: 'coach_task',
+      referenceId: taskId,
+      durationSeconds: durationMinutes.clamp(1, 60) * 60,
+    );
+    return true;
+  }
 }

@@ -6,7 +6,7 @@ Chess DNA is licensed under the **GNU General Public License v3.0 or later (GPL-
 
 | Component | Package / Source | License | Role |
 | --- | --- | --- | --- |
-| Stockfish 18 Chess Engine | `stockfish` (`1.8.1`, vendored in `mobile/third_party/stockfish`) / [Stockfish](https://stockfishchess.org) | GPL-3.0 | Local native Android UCI engine via Dart FFI (modified `android/build.gradle` only to remove Gradle 9-removed `jcenter()` and legacy AGP 3.5 `buildscript` block; full LICENSE and C++ source included) |
+| Stockfish 18 Chess Engine | `stockfish` (`1.8.1`, vendored in `mobile/third_party/stockfish`) / [Stockfish](https://stockfishchess.org) | GPL-3.0 | Local native Android UCI engine via Dart FFI (modified `android/build.gradle` & `CMakeLists.txt` to remove Gradle 9-removed `jcenter()`, allow ABI filtering, and support optional `NNUE_EMBEDDING_OFF` downloading official NNUE weights from `tests.stockfishchess.org` with SHA-256 verification; full LICENSE and C++ source included) |
 | `dartchess` | `dartchess` (`^0.15.1`) / [lichess-org/dartchess](https://github.com/lichess-org/dartchess) | GPL-3.0 | Bitboards, chess rules, FEN/SAN/PGN parsing |
 | `chessground` | `chessground` (`^11.1.2`) / [lichess-org/flutter-chessground](https://github.com/lichess-org/flutter-chessground) | GPL-3.0 | Interactive chessboard renderer & bundled piece sets |
 
@@ -15,18 +15,18 @@ Chess DNA is licensed under the **GNU General Public License v3.0 or later (GPL-
 | Dataset | Source | License | Role |
 | --- | --- | --- | --- |
 | Lichess Chess Openings (`a–e.tsv`, 3,870 lines) | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) | CC0 1.0 Public Domain | Offline ECO opening identification |
-| Lichess Puzzle Database (806 curated starter puzzles) | [database.lichess.org](https://database.lichess.org/) (`lichess_db_puzzle.csv.zst`) | CC0 1.0 Public Domain | Validated offline tactical training pack |
+| Lichess Puzzle Database (3,600 curated starter puzzles) | [database.lichess.org](https://database.lichess.org/) (`lichess_db_puzzle.csv.zst`) | CC0 1.0 Public Domain | Validated offline tactical training pack (all 806 V0.1 IDs preserved) |
 
 ## Bundled Fonts (SIL Open Font License 1.1)
 
 License texts are bundled alongside the font files under `mobile/assets/fonts/`:
-- **Newsreader** (`Newsreader-OFL.txt`) — Editorial serif display & heading font
-- **Plus Jakarta Sans** (`PlusJakartaSans-OFL.txt`) — Primary UI & tabular numeral font
+- **Newsreader** (`Newsreader-OFL.txt`) — Sparingly used editorial serif wordmark & accents
+- **Plus Jakarta Sans** (`PlusJakartaSans-OFL.txt`) — Primary modern UI, headings & tabular numeral font
 - **JetBrains Mono** (`JetBrainsMono-OFL.txt`) — Monospace chess notation & FEN font
 
 ## Permissive Dart / Flutter Packages (MIT / BSD-3-Clause / Apache-2.0)
 
-`flutter_riverpod`, `go_router`, `sqflite`, `sqflite_common_ffi`, `path`, `path_provider`, `http`, `fl_chart`, `file_picker`, `share_plus`, `shared_preferences`, `intl`, `collection`, `url_launcher`, `mocktail`.
+`crypto`, `flutter_riverpod`, `go_router`, `sqflite`, `sqflite_common_ffi`, `path`, `path_provider`, `http`, `fl_chart`, `file_picker`, `share_plus`, `shared_preferences`, `intl`, `collection`, `url_launcher`, `uuid`, `mocktail`.
 
 Run `flutter pub deps` or view **Settings → Open-Source & GPL-3.0 Notices** inside the app for runtime attributions.
 

@@ -8,9 +8,12 @@ import '../../features/coach/domain/coach_engine.dart';
 import '../../features/learn/data/learn_repository.dart';
 import '../../features/practice/data/puzzle_repository.dart';
 import '../../features/progress/data/progress_repository.dart';
+import '../../features/settings/data/backup_service.dart';
 import '../../features/settings/data/settings_repository.dart';
 import '../chess/opening_classifier.dart';
 import '../db/app_database.dart';
+import '../engine/bulk_analysis_service.dart';
+import '../engine/engine_asset_manager.dart';
 import '../engine/engine_models.dart';
 import '../engine/engine_service.dart';
 import '../models/domain_models.dart';
@@ -35,8 +38,19 @@ final apiClientProvider = Provider<ApiClient>((ref) {
   return client;
 });
 
+final engineAssetManagerProvider = Provider<EngineAssetManager>(
+  (ref) => EngineAssetManager(),
+);
+
+final engineAssetStatusProvider = FutureProvider<EngineAssetStatus>((ref) {
+  ref.watch(dataVersionProvider);
+  return ref.watch(engineAssetManagerProvider).checkStatus();
+});
+
 final engineServiceProvider = Provider<EngineService>((ref) {
-  final engine = StockfishEngineService();
+  final engine = StockfishEngineService(
+    assetManager: ref.watch(engineAssetManagerProvider),
+  );
   ref.onDispose(() {
     engine.dispose();
   });
@@ -45,6 +59,17 @@ final engineServiceProvider = Provider<EngineService>((ref) {
 
 final gameRepositoryProvider = Provider<GameRepository>(
   (ref) => GameRepository(ref.watch(appDatabaseProvider)),
+);
+
+final analysisQueueRepositoryProvider = Provider<AnalysisQueueRepository>(
+  (ref) => AnalysisQueueRepository(ref.watch(appDatabaseProvider)),
+);
+
+final backupServiceProvider = Provider<BackupService>(
+  (ref) => BackupService(
+    ref.watch(appDatabaseProvider),
+    ref.watch(settingsRepositoryProvider),
+  ),
 );
 
 final gameImportServiceProvider = Provider<GameImportService>(
@@ -102,6 +127,55 @@ final dataVersionProvider = NotifierProvider<DataVersionNotifier, int>(
   DataVersionNotifier.new,
 );
 
+/// Foreground persistent bulk Stockfish analysis queue controller.
+class BulkAnalysisNotifier extends Notifier<BulkAnalysisState> {
+  late BulkAnalysisCoordinator _coordinator;
+
+  @override
+  BulkAnalysisState build() {
+    _coordinator = BulkAnalysisCoordinator(
+      queueRepo: ref.watch(analysisQueueRepositoryProvider),
+      gameRepo: ref.watch(gameRepositoryProvider),
+      engine: ref.watch(engineServiceProvider),
+      onStateChanged: (next) {
+        if (ref.mounted) state = next;
+      },
+      onGameCompleted: (_) async {
+        if (!ref.mounted) return;
+        await ref
+            .read(progressRepositoryProvider)
+            .logActivity(activityType: 'analysis', durationSeconds: 60);
+        ref.read(dataVersionProvider.notifier).bump();
+      },
+    );
+    Future.microtask(_coordinator.refreshFromDb);
+    return const BulkAnalysisState();
+  }
+
+  Future<int> enqueueAndStart(
+    List<GameRecord> games, {
+    required AnalysisMode mode,
+    bool forceReanalyze = false,
+    bool prioritizeLosses = true,
+  }) => _coordinator.enqueueAndStart(
+    games,
+    mode: mode,
+    forceReanalyze: forceReanalyze,
+    prioritizeLosses: prioritizeLosses,
+  );
+
+  Future<void> resume() => _coordinator.startOrResume();
+  void pause() => _coordinator.pause();
+  Future<void> cancelAndClear() => _coordinator.cancelAndClear();
+  void setChargingOnly(bool v) => _coordinator.setChargingOnly(v);
+  void setBatterySaver(bool v) => _coordinator.setBatterySaver(v);
+}
+
+final bulkAnalysisProvider =
+    NotifierProvider<BulkAnalysisNotifier, BulkAnalysisState>(
+      BulkAnalysisNotifier.new,
+    );
+
 final profilesProvider = FutureProvider<List<PlayerProfile>>((ref) async {
   ref.watch(dataVersionProvider);
   return ref.watch(gameRepositoryProvider).getProfiles();
@@ -153,6 +227,11 @@ final puzzleThemeCountsProvider = FutureProvider<Map<String, int>>((ref) async {
       .getThemeCounts(featuredPuzzleThemes);
 });
 
+final puzzleTotalCountProvider = FutureProvider<int>((ref) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(puzzleRepositoryProvider).countAvailablePuzzles();
+});
+
 final dnaProfileProvider = FutureProvider<PlayerDnaProfile>((ref) async {
   final games = await ref.watch(allGamesProvider.future);
   final plies = await ref.watch(allAnalyzedPliesProvider.future);
@@ -181,12 +260,35 @@ final progressSnapshotProvider = FutureProvider<ProgressSnapshot>((ref) async {
   return ref.watch(progressRepositoryProvider).getSnapshot();
 });
 
+final coachCompletedTasksProvider = FutureProvider<Set<String>>((ref) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(progressRepositoryProvider).getCompletedCoachTaskIds();
+});
+
 final coachPlanProvider = FutureProvider<CoachPlan>((ref) async {
   final analytics = await ref.watch(analyticsSummaryProvider.future);
   final dna = await ref.watch(dnaProfileProvider.future);
   final pStats = await ref.watch(puzzleStatsProvider.future);
   final lessons = await ref.watch(lessonProgressProvider.future);
+  final profiles = await ref.watch(profilesProvider.future);
   final settings = ref.watch(settingsProvider);
+
+  // Derive realistic player rating from newest rated game or connected profile.
+  int? currentRating;
+  for (final series in analytics.ratingSeriesBySpeed.values) {
+    if (series.isNotEmpty) {
+      final candidate = series.last.rating;
+      if (currentRating == null || candidate > 0) {
+        currentRating = candidate;
+        break;
+      }
+    }
+  }
+  currentRating ??= profiles
+      .map((p) => p.latestRating)
+      .whereType<int>()
+      .firstOrNull;
+
   return ref
       .watch(coachingProvider)
       .generatePlan(
@@ -197,6 +299,7 @@ final coachPlanProvider = FutureProvider<CoachPlan>((ref) async {
         dailyMinutes: settings.dailyMinutes,
         goal: settings.coachGoal,
         puzzleRating: settings.puzzleRating,
+        currentPlayerRating: currentRating,
       );
 });
 

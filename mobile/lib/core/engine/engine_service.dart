@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:stockfish/stockfish.dart';
 
 import '../network/api_client.dart';
+import 'engine_asset_manager.dart';
 import 'engine_models.dart';
 import 'uci_parser.dart';
 
@@ -13,6 +14,7 @@ abstract class EngineService {
   String get engineName;
 
   Future<void> initialize();
+  Future<void> configure(EngineConfig config);
 
   /// Evaluates [fen] from the **side-to-move** perspective up to [depth] or [moveTimeCapMs].
   Future<EngineEvaluation> evaluatePosition(
@@ -28,25 +30,73 @@ abstract class EngineService {
 /// Real Stockfish 18 integration using Dart FFI via `package:stockfish`.
 ///
 /// Enforces single-instance lifecycle, serializes position queries, supports
-/// cooperative cancellation via `stop`, and degrades gracefully on platforms
-/// where native Stockfish binaries are unavailable (such as headless tests).
+/// configurable Threads/Hash tuning, optional external NNUE asset loading,
+/// cooperative cancellation via `stop`, and graceful degradation when native
+/// binaries are unavailable (e.g. headless tests).
 class StockfishEngineService implements EngineService {
+  StockfishEngineService({EngineAssetManager? assetManager})
+    : _assetManager = assetManager ?? EngineAssetManager();
+
+  final EngineAssetManager _assetManager;
+  EngineConfig _config = const EngineConfig();
   Stockfish? _stockfish;
   StreamSubscription<String>? _sub;
   final List<void Function(String line)> _listeners = [];
   bool _initialized = false;
   bool _failed = false;
+  Future<void>? _initFuture;
   Future<void> _serialChain = Future<void>.value();
 
   @override
   bool get isAvailable => !_failed && !kIsWeb;
 
   @override
-  String get engineName => 'Stockfish 18 (local)';
+  String get engineName =>
+      kExternalNnue ? 'Stockfish 18 (external NNUE)' : 'Stockfish 18 (local)';
+
+  @override
+  Future<void> configure(EngineConfig config) async {
+    _config = config;
+    final instance = _stockfish;
+    if (_initialized && instance != null) {
+      instance.stdin = 'setoption name Threads value ${config.threads.clamp(1, 4)}';
+      instance.stdin = 'setoption name Hash value ${config.hashMb.clamp(8, 128)}';
+      instance.stdin = 'isready';
+      await _waitForLine('readyok', timeout: const Duration(seconds: 5));
+    }
+  }
 
   @override
   Future<void> initialize() async {
-    if (_initialized || _failed || kIsWeb) return;
+    if (_initialized || kIsWeb) return;
+    if (_initFuture != null) return _initFuture!;
+    _initFuture = _initializeInternal();
+    try {
+      await _initFuture;
+    } finally {
+      _initFuture = null;
+    }
+  }
+
+  Future<void> _initializeInternal() async {
+    if (_initialized) return;
+    String? bigNetPath;
+    String? smallNetPath;
+    if (kExternalNnue) {
+      final status = await _assetManager.checkStatus();
+      if (!status.isReady ||
+          status.bigNetPath == null ||
+          status.smallNetPath == null) {
+        throw const AppException(
+          'Download Stockfish 18 neural weights (~107 MB) in Settings or Analysis Queue before running engine review.',
+          code: 'engine_assets_missing',
+        );
+      }
+      bigNetPath = status.bigNetPath;
+      smallNetPath = status.smallNetPath;
+    }
+
+    _failed = false;
     try {
       final instance = Stockfish();
       _stockfish = instance;
@@ -70,11 +120,19 @@ class StockfishEngineService implements EngineService {
 
       instance.stdin = 'uci';
       await _waitForLine('uciok', timeout: const Duration(seconds: 5));
-      // Conservative mobile defaults to avoid overheating and memory pressure
-      instance.stdin = 'setoption name Threads value 1';
-      instance.stdin = 'setoption name Hash value 16';
+      if (bigNetPath != null && smallNetPath != null) {
+        instance.stdin = 'setoption name EvalFile value $bigNetPath';
+        instance.stdin = 'setoption name EvalFileSmall value $smallNetPath';
+      }
+      instance.stdin =
+          'setoption name Threads value ${_config.threads.clamp(1, 4)}';
+      instance.stdin =
+          'setoption name Hash value ${_config.hashMb.clamp(8, 128)}';
       instance.stdin = 'isready';
-      await _waitForLine('readyok', timeout: const Duration(seconds: 5));
+      await _waitForLine(
+        'readyok',
+        timeout: Duration(seconds: bigNetPath != null ? 20 : 8),
+      );
       _initialized = true;
     } catch (e) {
       _failed = true;

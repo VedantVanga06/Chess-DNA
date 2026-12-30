@@ -284,3 +284,125 @@ String exportPgn({
   buf.write(result);
   return buf.toString().trim();
 }
+
+/// Returns `true` if White delivered checkmate on [fen], `false` if Black did,
+/// or `null` if the position is not checkmate or cannot be parsed.
+bool? checkmateWinnerIsWhite(String? fen) {
+  if (fen == null || fen.isEmpty) return null;
+  final pos = tryParseFen(fen);
+  if (pos == null || !pos.isCheckmate) return null;
+  return pos.turn == Side.black;
+}
+
+/// Material value of a chess piece role in standard centipawn-scaled units.
+int piecePointValue(Role role) => switch (role) {
+  Role.pawn => 1,
+  Role.knight || Role.bishop => 3,
+  Role.rook => 5,
+  Role.queen => 9,
+  Role.king => 0,
+};
+
+String pieceRoleName(Role role) => switch (role) {
+  Role.pawn => 'pawn',
+  Role.knight => 'knight',
+  Role.bishop => 'bishop',
+  Role.rook => 'rook',
+  Role.queen => 'queen',
+  Role.king => 'king',
+};
+
+/// Returns the square of a valuable piece (minor, rook, or queen) belonging to
+/// [side] that is attacked and completely undefended on [pos], or the highest-value
+/// piece left capturable without recapture loss — strictly deterministic.
+String? detectHangingPieceWarning(Position posAfter, Side mover) {
+  final opp = mover.opposite;
+  Piece? worstHanging;
+  Square? worstSquare;
+
+  for (final (sq, piece) in posAfter.board.pieces) {
+    if (piece.color != mover || piece.role == Role.king || piece.role == Role.pawn) {
+      continue;
+    }
+    final attackers = posAfter.board.attacksTo(sq, opp);
+    if (attackers.isEmpty) continue;
+    final defenders = posAfter.board.attacksTo(sq, mover);
+    if (defenders.isEmpty) {
+      // Verify at least one opponent legal capture targets this square
+      final legalCap = posAfter.legalMoves.values.any((dests) => dests.has(sq));
+      if (!legalCap) continue;
+      if (worstHanging == null ||
+          piecePointValue(piece.role) > piecePointValue(worstHanging.role)) {
+        worstHanging = piece;
+        worstSquare = sq;
+      }
+    }
+  }
+
+  if (worstHanging == null || worstSquare == null) return null;
+  return 'leaves the ${pieceRoleName(worstHanging.role)} on ${worstSquare.name} undefended';
+}
+
+/// Checks if the played move [moveUci] from [posBefore] directly hangs the moved
+/// piece or allows an immediate lower-value capture winning material.
+String? detectImmediateCaptureLoss(Position posBefore, Position posAfter, String moveUci) {
+  final played = parseLegalUci(posBefore, moveUci);
+  if (played is! NormalMove) return null;
+  final movedPiece = posBefore.board.pieceAt(played.from);
+  if (movedPiece == null || movedPiece.role == Role.king) return null;
+  final opp = posAfter.turn;
+  final attackers = posAfter.board.attacksTo(played.to, opp);
+  if (attackers.isEmpty) return null;
+  final defenders = posAfter.board.attacksTo(played.to, posBefore.turn);
+  final destPiece = posAfter.board.pieceAt(played.to);
+  if (destPiece == null) return null;
+  if (defenders.isEmpty && piecePointValue(destPiece.role) >= 3) {
+    final canCapture = posAfter.legalMoves.values.any((d) => d.has(played.to));
+    if (canCapture) {
+      return 'places the ${pieceRoleName(destPiece.role)} on ${played.to.name} where it can be captured for free';
+    }
+  }
+  return detectHangingPieceWarning(posAfter, posBefore.turn);
+}
+
+/// Simulates up to [maxPlies] moves of [pvUci] from [posBefore] and returns the
+/// verified net material change for [posBefore.turn] if positive (>= 2 points).
+int pvMaterialGainForMover(Position posBefore, String pvUci, {int maxPlies = 4}) {
+  final startBal = materialBalanceWhite(posBefore);
+  Position cur = posBefore;
+  final tokens = pvUci.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).take(maxPlies);
+  var playedCount = 0;
+  for (final uci in tokens) {
+    final m = parseLegalUci(cur, uci);
+    if (m == null) break;
+    final next = cur.play(m);
+    if (next is! Chess) break;
+    cur = next;
+    playedCount += 1;
+  }
+  if (playedCount == 0) return 0;
+  final endBal = materialBalanceWhite(cur);
+  final delta = posBefore.turn == Side.white ? (endBal - startBal) : (startBal - endBal);
+  return delta;
+}
+
+/// Detects whether [playedSan] in [posBefore] gave up a material capture directly
+/// or missed capturing an undefended piece in [posBefore] using [bestUci].
+String? detectMissedFreeCapture(Position posBefore, String? bestUci) {
+  if (bestUci == null || bestUci.isEmpty) return null;
+  final best = parseLegalUci(posBefore, bestUci);
+  if (best is! NormalMove) return null;
+  final target = posBefore.board.pieceAt(best.to);
+  if (target == null || target.color == posBefore.turn) return null;
+  final defenders = posBefore.board.attacksTo(best.to, target.color);
+  final moverPiece = posBefore.board.pieceAt(best.from);
+  if (moverPiece == null) return null;
+  final targetVal = piecePointValue(target.role);
+  if (defenders.isEmpty && targetVal >= 3) {
+    return 'an undefended ${pieceRoleName(target.role)} on ${best.to.name} could be captured';
+  }
+  if (targetVal - piecePointValue(moverPiece.role) >= 2) {
+    return 'winning the ${pieceRoleName(target.role)} on ${best.to.name} was available';
+  }
+  return null;
+}

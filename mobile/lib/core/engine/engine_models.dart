@@ -3,9 +3,9 @@ import '../chess/eval_math.dart';
 
 /// User-selectable Stockfish analysis depth presets tuned for mobile thermals.
 enum AnalysisMode {
-  quick('Quick', 8, 250, 'Fast scan (~5–10s per game)'),
-  standard('Standard', 12, 550, 'Balanced accuracy (~20–40s)'),
-  deep('Deep', 16, 1200, 'Strongest review (battery intensive)');
+  quick('Quick', 8, 250, 'Fast scan (~5–10s/game, light battery)'),
+  standard('Standard', 12, 550, 'Balanced review (~20–40s/game, moderate)'),
+  deep('Deep', 16, 1200, 'Strongest depth (~1–2m/game, battery intensive)');
 
   const AnalysisMode(
     this.label,
@@ -22,6 +22,34 @@ enum AnalysisMode {
     (m) => m.name == value,
     orElse: () => AnalysisMode.quick,
   );
+}
+
+/// Hardware-aware tuning parameters for local Stockfish on Android devices.
+class EngineConfig {
+  const EngineConfig({
+    this.threads = 1,
+    this.hashMb = 16,
+    this.coolDownBetweenGamesMs = 250,
+  });
+
+  final int threads;
+  final int hashMb;
+  final int coolDownBetweenGamesMs;
+
+  static EngineConfig forMode(AnalysisMode mode, {bool batterySaver = true}) {
+    if (batterySaver) {
+      return EngineConfig(
+        threads: 1,
+        hashMb: mode == AnalysisMode.deep ? 24 : 16,
+        coolDownBetweenGamesMs: mode == AnalysisMode.deep ? 600 : 250,
+      );
+    }
+    return EngineConfig(
+      threads: mode == AnalysisMode.deep ? 2 : 1,
+      hashMb: mode == AnalysisMode.deep ? 32 : 16,
+      coolDownBetweenGamesMs: 150,
+    );
+  }
 }
 
 /// Parsed output of a single Stockfish UCI position evaluation.

@@ -16,27 +16,27 @@ enum AppBoardTheme {
     switch (this) {
       case AppBoardTheme.forest:
         return const ChessboardColorScheme(
-          lightSquare: Color(0xFFEDE7D5),
-          darkSquare: Color(0xFF4F755C),
+          lightSquare: Color(0xFFECE7D8),
+          darkSquare: Color(0xFF4E755B),
           background: SolidColorChessboardBackground(
-            lightSquare: Color(0xFFEDE7D5),
-            darkSquare: Color(0xFF4F755C),
+            lightSquare: Color(0xFFECE7D8),
+            darkSquare: Color(0xFF4E755B),
             coordinates: true,
           ),
           whiteCoordBackground: SolidColorChessboardBackground(
-            lightSquare: Color(0xFFEDE7D5),
-            darkSquare: Color(0xFF4F755C),
+            lightSquare: Color(0xFFECE7D8),
+            darkSquare: Color(0xFF4E755B),
             coordinates: true,
           ),
           blackCoordBackground: SolidColorChessboardBackground(
-            lightSquare: Color(0xFFEDE7D5),
-            darkSquare: Color(0xFF4F755C),
+            lightSquare: Color(0xFFECE7D8),
+            darkSquare: Color(0xFF4E755B),
             coordinates: true,
           ),
-          lastMove: HighlightDetails(solidColor: Color(0x66D4A44C)),
-          selected: HighlightDetails(solidColor: Color(0x801B4332)),
-          validMoves: Color(0x451B4332),
-          validPremoves: Color(0x452D5A88),
+          lastMove: HighlightDetails(solidColor: Color(0x7AE0B14C)),
+          selected: HighlightDetails(solidColor: Color(0x88143D2C)),
+          validMoves: Color(0x4D143D2C),
+          validPremoves: Color(0x4D2D5A88),
         );
       case AppBoardTheme.walnut:
         return ChessboardColorScheme.brown;
