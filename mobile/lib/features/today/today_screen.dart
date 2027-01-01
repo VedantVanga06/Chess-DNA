@@ -43,7 +43,7 @@ class TodayScreen extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final analytics = ref.watch(analyticsSummaryProvider).value;
     final progress = ref.watch(progressSnapshotProvider).value;
-    final dailyPuzzleAsync = ref.watch(dailyPuzzleProvider);
+    final dailyPuzzleAsync = ref.watch(personalizedDailyPuzzleProvider);
     final planAsync = ref.watch(coachPlanProvider);
     final games = ref.watch(allGamesProvider).value ?? const <GameRecord>[];
     final lp = ref.watch(lessonProgressProvider).value ?? const {};
@@ -266,7 +266,7 @@ class TodayScreen extends ConsumerWidget {
                       child: Text(
                         bulk.isRunning
                             ? 'Analyzing ${bulk.completedGames}/${bulk.totalQueuedGames} · move ${bulk.currentPly}/${bulk.currentTotalPlies}'
-                            : '${bulk.pendingGames} queued game(s) paused — tap to resume',
+                            : '${bulk.pendingGames} queued ${bulk.pendingGames == 1 ? 'game' : 'games'} paused — tap to resume',
                         style: context.textStyles.labelMedium?.copyWith(
                           color: dna.ink,
                         ),
@@ -389,13 +389,14 @@ class TodayScreen extends ConsumerWidget {
                 child: DnaLoadingBlock(label: 'Loading puzzle…'),
               ),
               error: (_, _) => DnaSurface(
-                onTap: () => context.push('/practice/solve?mode=adaptive'),
+                onTap: () =>
+                    context.push('/practice/solve?mode=personalized_daily'),
                 child: Row(
                   children: [
                     Icon(Icons.extension_outlined, color: dna.primary),
                     const SizedBox(width: 10),
                     const Expanded(
-                      child: Text('Offline puzzle pack ready — tap to solve'),
+                      child: Text('Daily puzzle ready — tap to solve'),
                     ),
                     const Icon(Icons.chevron_right_rounded),
                   ],
@@ -406,7 +407,8 @@ class TodayScreen extends ConsumerWidget {
                 final boardPos = _positionAfterSetup(puzzle);
                 return DnaSurface(
                   padding: const EdgeInsets.all(11),
-                  onTap: () => context.push('/practice/solve?mode=daily'),
+                  onTap: () =>
+                      context.push('/practice/solve?mode=personalized_daily'),
                   child: Row(
                     children: [
                       ClipRRect(
@@ -432,8 +434,8 @@ class TodayScreen extends ConsumerWidget {
                               children: [
                                 EyebrowLabel(
                                   puzzle.source == 'lichess_daily'
-                                      ? 'Daily puzzle'
-                                      : 'Offline pick',
+                                      ? 'Lichess daily'
+                                      : 'Daily for you',
                                 ),
                                 const Spacer(),
                                 Text(
@@ -509,12 +511,49 @@ class TodayScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 14),
             ] else ...[
-              DnaEmptyState(
-                icon: Icons.cloud_download_outlined,
-                title: 'Import your games',
-                message: 'Connect a public Chess.com or Lichess username, or import PGN files locally to unlock rating milestones, Stockfish review, and personalized coaching.',
-                actionLabel: 'Import games',
-                onAction: () => context.push('/analyze/import'),
+              DnaSurface(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                onTap: () => context.push('/analyze/import'),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: dna.primarySoft,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Icon(
+                        Icons.download_rounded,
+                        size: 18,
+                        color: dna.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Import your games',
+                            style: context.textStyles.titleMedium,
+                          ),
+                          Text(
+                            'Chess.com, Lichess, or PGN · private on device',
+                            style: context.textStyles.bodySmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    DnaTag(
+                      label: 'Import',
+                      color: dna.primary,
+                      backgroundColor: dna.primarySoft,
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 14),
             ],

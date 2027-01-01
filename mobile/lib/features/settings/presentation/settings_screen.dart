@@ -95,7 +95,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Restored ${res.games} new game(s), ${res.analyses} eval row(s), ${res.lessons} lesson(s).',
+            'Restored ${res.games} new ${res.games == 1 ? 'game' : 'games'}, '
+            '${res.analyses} analyzed ${res.analyses == 1 ? 'move' : 'moves'}, '
+            'and ${res.lessons} ${res.lessons == 1 ? 'lesson' : 'lessons'}.',
           ),
         ),
       );
@@ -144,7 +146,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   color: dna.primary,
                 ),
                 title: const Text('Progress & achievements'),
-                subtitle: const Text('Streaks, 12-week heatmap & badges'),
+                subtitle: const Text('Streaks, activity calendar & badges'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => context.push('/progress'),
               ),
@@ -266,7 +268,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         _nnueMsg ??
                             assetStatus?.summaryLabel ??
                             (kExternalNnue
-                                ? 'Checking engine weights…'
+                                ? 'Checking offline engine…'
                                 : 'Stockfish 18 bundled offline'),
                         style: context.textStyles.bodySmall,
                       ),
@@ -293,7 +295,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           Icons.download_for_offline_outlined,
                           size: 17,
                         ),
-                        label: const Text('Download NNUE weights (~107 MB)'),
+                        label: const Text('Download engine data (~107 MB)'),
                       ),
                     ),
                 ] else if (kExternalNnue && assetStatus?.isReady == true) ...[
@@ -307,7 +309,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ref.read(dataVersionProvider.notifier).bump();
                         if (mounted) {
                           setState(
-                            () => _nnueMsg = 'Downloaded weights removed.',
+                            () => _nnueMsg = 'Offline engine data removed.',
                           );
                         }
                       },
@@ -328,7 +330,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     child: Row(
                       children: [
                         const Expanded(
-                          child: Text('Open bulk analysis queue'),
+                          child: Text('Analyze multiple games'),
                         ),
                         Icon(
                           Icons.chevron_right_rounded,
@@ -352,9 +354,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.backup_outlined, color: dna.primary),
-                title: const Text('Export full local backup (JSON)'),
+                title: const Text('Export backup'),
                 subtitle: const Text(
-                  'Games, analyses, puzzles, lessons & settings',
+                  'Games, reviews, puzzles, lessons & settings',
                 ),
                 onTap: _exportBackup,
               ),
@@ -362,8 +364,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.restore_outlined, color: dna.primary),
-                title: const Text('Restore backup file'),
-                subtitle: const Text('Merges safely without duplicating games'),
+                title: const Text('Restore backup'),
+                subtitle: const Text('Safely merges without duplicates'),
                 onTap: _restoreBackup,
               ),
               ListTile(
@@ -373,9 +375,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   Icons.download_for_offline_outlined,
                   color: dna.primary,
                 ),
-                title: const Text('Refresh daily puzzle cache'),
+                title: const Text('Refresh daily puzzle'),
                 subtitle: const Text(
-                  'Fetch latest Lichess daily puzzle for offline use',
+                  'Fetch today’s Lichess puzzle for offline play',
                 ),
                 onTap: () async {
                   final added = await ref
@@ -387,7 +389,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     SnackBar(
                       content: Text(
                         added > 0
-                            ? 'Daily puzzle updated and cached offline.'
+                            ? 'Daily puzzle updated and saved offline.'
                             : 'Already up to date (or offline).',
                       ),
                     ),
@@ -468,12 +470,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 leading: Icon(Icons.info_outline_rounded, color: dna.primary),
                 title: const Text('About Chess DNA'),
                 subtitle: const Text(
-                  'Version 0.2.0 · ${kExternalNnue ? 'Lightweight' : 'Full offline'} · GPL-3.0',
+                  'Version 0.2.1 · ${kExternalNnue ? 'Lightweight' : 'Full offline'} · GPL-3.0',
                 ),
                 onTap: () => showAboutDialog(
                   context: context,
                   applicationName: 'Chess DNA',
-                  applicationVersion: '0.2.0',
+                  applicationVersion: '0.2.1',
                   applicationLegalese:
                       'GPL-3.0-or-later · Know your game. Master your game.',
                 ),

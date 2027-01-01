@@ -6,6 +6,7 @@ on:
     branches:
       - feature/chess-dna-mobile
       - feature/chess-dna-v0.2-premium
+      - feature/chess-dna-v0.2.1-polish
     paths:
       - 'mobile/**'
       - '.github/workflows/android-apk.yml'
@@ -95,6 +96,7 @@ jobs:
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PW" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PW" ]; then
             KEYSTORE_FILE="${RUNNER_TEMP}/chess_dna_release.jks"
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_FILE"
+            chmod 600 "$KEYSTORE_FILE"
             echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
             echo "ANDROID_KEYSTORE_PASSWORD=${KEYSTORE_PW}" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_ALIAS=${KEY_ALIAS}" >> "$GITHUB_ENV"
@@ -103,7 +105,7 @@ jobs:
             echo "Release signing configured via repository secrets."
           else
             echo "SIGNING_MODE=debug_fallback" >> "$GITHUB_ENV"
-            echo "Release signing secrets absent; falling back to runner debug keystore."
+            echo "::warning::Release signing secrets absent; falling back to runner debug keystore."
           fi
 
       - name: Install Flutter dependencies
@@ -114,9 +116,9 @@ jobs:
         working-directory: mobile
         run: flutter analyze
 
-      - name: Run unit, content validation, and V0.2 regression tests
+      - name: Run unit, content validation, and V0.2/V0.2.1 regression tests
         working-directory: mobile
-        run: flutter test test/content_validation_test.dart test/domain_unit_test.dart test/v02_regression_test.dart
+        run: flutter test test/content_validation_test.dart test/domain_unit_test.dart test/v02_regression_test.dart test/v021_regression_test.dart
 
       - name: Build Full Offline ARM64 APK (embedded Stockfish 18 NNUE)
         working-directory: mobile
@@ -125,36 +127,40 @@ jobs:
         run: |
           rm -rf third_party/stockfish/android/.cxx build/stockfish build/app/intermediates/merged_native_libs/release build/app/intermediates/stripped_native_libs/release build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           flutter build apk --release --split-per-abi --target-platform android-arm64
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "${RUNNER_TEMP}/chess-dna-v0.2-arm64-full-offline.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "${RUNNER_TEMP}/chess-dna-v0.2.1-arm64-full-offline.apk"
 
       - name: Verify Full Offline ARM64 APK
         shell: bash
         run: |
           set -euo pipefail
-          APK="${RUNNER_TEMP}/chess-dna-v0.2-arm64-full-offline.apk"
+          APK="${RUNNER_TEMP}/chess-dna-v0.2.1-arm64-full-offline.apk"
           SIZE="$(stat --format='%s' "$APK")"
           SHA1="$(sha1sum "$APK" | awk '{print $1}')"
           SHA256="$(sha256sum "$APK" | awk '{print $1}')"
           SF_BYTES="$(unzip -l "$APK" | awk '/lib\/arm64-v8a\/libstockfish\.so$/ {print $1}')"
+          CERT_SHA256="$("${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/${ANDROID_BUILD_TOOLS_36}/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}')"
           echo "Full Offline APK: ${SIZE} bytes | libstockfish.so: ${SF_BYTES} bytes"
           echo "SHA-1: ${SHA1}"
           echo "SHA-256: ${SHA256}"
+          echo "Signing cert SHA-256: ${CERT_SHA256}"
           test "${SF_BYTES:-0}" -gt 100000000
+          test -n "${CERT_SHA256}"
           {
-            echo "### Chess DNA V0.2 — Full Offline ARM64 APK"
-            echo "- **File:** \`chess-dna-v0.2-arm64-full-offline.apk\`"
+            echo "### Chess DNA V0.2.1 — Full Offline ARM64 APK"
+            echo "- **File:** \`chess-dna-v0.2.1-arm64-full-offline.apk\`"
             echo "- **Size:** \`${SIZE}\` bytes"
             echo "- **Embedded libstockfish.so:** \`${SF_BYTES}\` bytes"
             echo "- **SHA-1:** \`${SHA1}\`"
             echo "- **SHA-256:** \`${SHA256}\`"
             echo "- **Signing:** \`${SIGNING_MODE}\`"
+            echo "- **Signer Cert SHA-256:** \`${CERT_SHA256}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Full Offline ARM64 APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: chess-dna-arm64-release-full-offline-apk
-          path: ${{ runner.temp }}/chess-dna-v0.2-arm64-full-offline.apk
+          path: ${{ runner.temp }}/chess-dna-v0.2.1-arm64-full-offline.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -165,36 +171,45 @@ jobs:
         run: |
           rm -rf third_party/stockfish/android/.cxx build/stockfish build/app/intermediates/merged_native_libs/release build/app/intermediates/stripped_native_libs/release build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=EXTERNAL_NNUE=true
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "${RUNNER_TEMP}/chess-dna-v0.2-arm64-lightweight.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "${RUNNER_TEMP}/chess-dna-v0.2.1-arm64-lightweight.apk"
 
       - name: Verify Lightweight ARM64 APK
         shell: bash
         run: |
           set -euo pipefail
-          APK="${RUNNER_TEMP}/chess-dna-v0.2-arm64-lightweight.apk"
+          APK="${RUNNER_TEMP}/chess-dna-v0.2.1-arm64-lightweight.apk"
           SIZE="$(stat --format='%s' "$APK")"
           SHA1="$(sha1sum "$APK" | awk '{print $1}')"
           SHA256="$(sha256sum "$APK" | awk '{print $1}')"
           SF_BYTES="$(unzip -l "$APK" | awk '/lib\/arm64-v8a\/libstockfish\.so$/ {print $1}')"
+          CERT_SHA256="$("${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/${ANDROID_BUILD_TOOLS_36}/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}')"
           echo "Lightweight APK: ${SIZE} bytes | libstockfish.so: ${SF_BYTES} bytes"
           echo "SHA-1: ${SHA1}"
           echo "SHA-256: ${SHA256}"
+          echo "Signing cert SHA-256: ${CERT_SHA256}"
           test "${SF_BYTES:-0}" -gt 1000000
           test "${SF_BYTES:-0}" -lt 20000000
+          test -n "${CERT_SHA256}"
           {
-            echo "### Chess DNA V0.2 — Lightweight ARM64 APK"
-            echo "- **File:** \`chess-dna-v0.2-arm64-lightweight.apk\`"
+            echo "### Chess DNA V0.2.1 — Lightweight ARM64 APK"
+            echo "- **File:** \`chess-dna-v0.2.1-arm64-lightweight.apk\`"
             echo "- **Size:** \`${SIZE}\` bytes"
             echo "- **libstockfish.so (NNUE_EMBEDDING_OFF):** \`${SF_BYTES}\` bytes"
             echo "- **SHA-1:** \`${SHA1}\`"
             echo "- **SHA-256:** \`${SHA256}\`"
             echo "- **Signing:** \`${SIGNING_MODE}\`"
+            echo "- **Signer Cert SHA-256:** \`${CERT_SHA256}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Lightweight ARM64 APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: chess-dna-arm64-release-lightweight-apk
-          path: ${{ runner.temp }}/chess-dna-v0.2-arm64-lightweight.apk
+          path: ${{ runner.temp }}/chess-dna-v0.2.1-arm64-lightweight.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Remove temporary signing keystore
+        if: always()
+        shell: bash
+        run: rm -f "${RUNNER_TEMP}/chess_dna_release.jks"

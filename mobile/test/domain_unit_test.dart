@@ -374,7 +374,10 @@ void main() {
         );
         expect(plan.durationMinutes, mins);
         expect(plan.dailyTasks, isNotEmpty);
-        expect(plan.evidenceNote, contains('no external games imported'));
+        expect(plan.evidenceNote, contains('Starter plan'));
+        expect(plan.evidenceNote, isNot(contains('null')));
+        expect(plan.prioritySummary, isNot(contains('null')));
+        expect(plan.prioritySummary, isNot(contains('5 recent losses')));
         expect(plan.dailyTasks.first.whyRecommended, isNotEmpty);
       }
     });

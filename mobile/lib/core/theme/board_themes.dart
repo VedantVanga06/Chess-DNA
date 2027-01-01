@@ -1,4 +1,5 @@
 import 'package:chessground/chessground.dart';
+import 'package:dartchess/dartchess.dart' show Side;
 import 'package:material_ui/material_ui.dart';
 
 /// Curated chessboard themes tuned to Chess DNA's editorial palette.
@@ -21,7 +22,7 @@ enum AppBoardTheme {
           background: SolidColorChessboardBackground(
             lightSquare: Color(0xFFECE7D8),
             darkSquare: Color(0xFF4E755B),
-            coordinates: true,
+            coordinates: false,
           ),
           whiteCoordBackground: SolidColorChessboardBackground(
             lightSquare: Color(0xFFECE7D8),
@@ -31,6 +32,7 @@ enum AppBoardTheme {
           blackCoordBackground: SolidColorChessboardBackground(
             lightSquare: Color(0xFFECE7D8),
             darkSquare: Color(0xFF4E755B),
+            orientation: Side.black,
             coordinates: true,
           ),
           lastMove: HighlightDetails(solidColor: Color(0x7AE0B14C)),

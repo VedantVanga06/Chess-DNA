@@ -78,7 +78,24 @@ class _PuzzleSolverScreenState extends ConsumerState<PuzzleSolverScreen> {
     final rating = ref.read(settingsProvider).puzzleRating;
     List<PuzzleRecord> list = [];
 
-    if (widget.mode == 'daily') {
+    if (widget.mode == 'personalized_daily') {
+      final pStats = await repo.getStats();
+      final weakThemes = pStats.themeAccuracy.entries.toList()
+        ..sort((a, b) => a.value.compareTo(b.value));
+      final weakKeys = weakThemes
+          .where((e) => e.value < 75)
+          .map((e) => e.key)
+          .toList();
+      final pick = await repo.getPersonalizedDailyPuzzle(
+        targetRating: rating,
+        weakThemes: weakKeys,
+      );
+      if (pick != null) list.add(pick);
+      final extras = await repo.getPuzzles(targetRating: rating, limit: 15);
+      for (final ex in extras) {
+        if (pick == null || ex.id != pick.id) list.add(ex);
+      }
+    } else if (widget.mode == 'daily') {
       final daily = await repo.getDailyPuzzle(allowNetwork: true);
       if (daily != null) list.add(daily);
       list.addAll(await repo.getPuzzles(targetRating: rating, limit: 15));

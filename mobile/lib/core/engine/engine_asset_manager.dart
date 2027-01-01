@@ -49,9 +49,9 @@ class EngineAssetStatus {
 
   String get summaryLabel {
     if (isEmbedded) return 'Stockfish 18 bundled offline';
-    if (isReady) return 'Engine weights downloaded & verified';
+    if (isReady) return 'Offline engine ready';
     final mb = (totalRequiredBytes / (1024 * 1024)).toStringAsFixed(0);
-    return 'Download required (~$mb MB) for Stockfish analysis';
+    return 'Download engine data (~$mb MB) for offline analysis';
   }
 }
 
@@ -140,6 +140,28 @@ class EngineAssetManager {
     );
   }
 
+  /// Verifies SHA-256 integrity of installed external engine files before passing
+  /// paths to Stockfish (which calls `exit(1)` if a network fails to load).
+  /// Deletes any corrupted file so the user can re-download cleanly.
+  Future<EngineAssetStatus> verifyInstalled() async {
+    final status = await checkStatus();
+    if (status.isEmbedded || !status.isReady) return status;
+    final dir = await _assetDir();
+    for (final spec in allSpecs) {
+      final f = File(p.join(dir.path, spec.fileName));
+      if (!f.existsSync() || !await _verifySha256(f, spec.sha256Hex)) {
+        if (f.existsSync()) await f.delete();
+        return EngineAssetStatus(
+          isEmbedded: false,
+          isReady: false,
+          installedBytes: 0,
+          totalRequiredBytes: totalRequiredBytes,
+        );
+      }
+    }
+    return status;
+  }
+
   /// Downloads missing/corrupt NNUE files atomically with SHA-256 verification.
   Future<EngineAssetStatus> downloadAll({
     CancelToken? cancelToken,
@@ -153,7 +175,9 @@ class EngineAssetManager {
     var completedBytes = 0;
 
     try {
-      for (final spec in allSpecs) {
+      for (var i = 0; i < allSpecs.length; i++) {
+        final spec = allSpecs[i];
+        final partLabel = 'part ${i + 1} of ${allSpecs.length}';
         if (cancelToken?.isCancelled ?? false) {
           throw const AppException('Download cancelled.', code: 'cancelled');
         }
@@ -162,7 +186,11 @@ class EngineAssetManager {
             await target.length() == spec.expectedBytes &&
             await _verifySha256(target, spec.sha256Hex)) {
           completedBytes += spec.expectedBytes;
-          onProgress?.call(completedBytes, total, 'Verified ${spec.fileName}');
+          onProgress?.call(
+            completedBytes,
+            total,
+            'Engine data $partLabel ready',
+          );
           continue;
         }
 
@@ -173,19 +201,20 @@ class EngineAssetManager {
         onProgress?.call(
           completedBytes,
           total,
-          'Downloading ${spec.fileName}…',
+          'Downloading engine data ($partLabel)…',
         );
 
         final req = http.Request('GET', Uri.parse(spec.url));
         req.headers['User-Agent'] =
-            'ChessDNA/0.2 (+https://github.com/VedantVanga06/Chess-DNA)';
+            'ChessDNA/0.2.1 (+https://github.com/VedantVanga06/Chess-DNA)';
+        req.headers['Accept-Encoding'] = 'identity';
         final streamed = await client
             .send(req)
             .timeout(const Duration(seconds: 30));
 
         if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
           throw AppException(
-            'Could not download ${spec.fileName} (HTTP ${streamed.statusCode}).',
+            'Could not download engine data (HTTP ${streamed.statusCode}). Please check your connection and try again.',
             code: 'download_http_${streamed.statusCode}',
           );
         }
@@ -207,7 +236,7 @@ class EngineAssetManager {
             onProgress?.call(
               completedBytes + fileBytes,
               total,
-              'Downloading ${spec.fileName}…',
+              'Downloading engine data ($partLabel)…',
             );
           }
           await sink.flush();
@@ -220,8 +249,8 @@ class EngineAssetManager {
 
         if (fileBytes != spec.expectedBytes) {
           if (partFile.existsSync()) await partFile.delete();
-          throw AppException(
-            'Size mismatch for ${spec.fileName} (got $fileBytes bytes, expected ${spec.expectedBytes}).',
+          throw const AppException(
+            'Download ended early before finishing. Please try again on a steady connection.',
             code: 'download_size_mismatch',
           );
         }
@@ -229,13 +258,13 @@ class EngineAssetManager {
         onProgress?.call(
           completedBytes + fileBytes,
           total,
-          'Verifying checksum for ${spec.fileName}…',
+          'Verifying download ($partLabel)…',
         );
         final valid = await _verifySha256(partFile, spec.sha256Hex);
         if (!valid) {
           await partFile.delete();
-          throw AppException(
-            'Checksum verification failed for ${spec.fileName}. Please retry.',
+          throw const AppException(
+            'Downloaded file did not pass integrity verification. Please retry.',
             code: 'download_checksum_mismatch',
           );
         }
@@ -245,7 +274,7 @@ class EngineAssetManager {
         completedBytes += spec.expectedBytes;
       }
 
-      onProgress?.call(total, total, 'Stockfish weights ready offline.');
+      onProgress?.call(total, total, 'Offline engine ready.');
       return await checkStatus();
     } finally {
       if (ownedClient) client.close();

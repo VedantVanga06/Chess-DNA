@@ -120,3 +120,21 @@ Icon font tree-shaking reduced `MaterialIcons-Regular.otf` by **99.4%** (`1,645,
 - [x] **Verification:** `flutter analyze` (`No issues found!`), `npm run check && npm test` (`5/5`), `content_validation_test.dart` (3,600 puzzles + 3,870 openings + 18 lessons), `domain_unit_test.dart` (`15/15`), `v02_regression_test.dart` (`10/10`), and `golden_screenshots_test.dart` (20 PNGs across light/dark/empty/320dp + 5-tab 360dp smoke test).
 - [x] **CI Dual-APK Delivery:** Updated `.github/workflows/android-apk.yml` to run all tests and build + verify + upload **both** `chess-dna-arm64-release-full-offline-apk` and `chess-dna-arm64-release-lightweight-apk`.
 
+---
+
+## Chess DNA V0.2.1 — Polish, Correctness, Personalized Daily Puzzles & Persistent Signing (`feature/chess-dna-v0.2.1-polish`)
+
+**Base Commit:** `21c795e52da2919317f695c39d5dc79cf123ae2d` (`feature/chess-dna-v0.2-premium`)  
+**Version:** `0.2.1+3`
+
+### Completed V0.2.1 Improvements
+- [x] **Miniature Chessboard Coordinates Fix:** Set `coordinates: false` on `AppBoardTheme.forest.background` and `orientation: Side.black` on `blackCoordBackground` in `mobile/lib/core/theme/board_themes.dart` so `StaticChessboard` previews never render overlapping coordinate labels and Black-oriented boards show correct rank/file labels.
+- [x] **Coach Null-Rating & Empty-State Fixes:** Eliminated `At ~null` when `currentPlayerRating` is absent, fixed zero-game recommendations (no longer suggests reviewing 5 losses or shows `0 game(s)`), improved pluralization, and added camelCase-to-title fallback for theme labels.
+- [x] **Copy & UX Polish:** Replaced technical and awkward strings across Coach, Practice, Settings, Bulk Analysis, Import, Today, and Engine Asset Manager.
+- [x] **Personalized Daily Puzzles:** Added `PuzzleRepository.getPersonalizedDailyPuzzle` and `personalizedDailyPuzzleProvider`, wired Today's preview card to `/practice/solve?mode=personalized_daily` so preview and solver always match, and kept Lichess daily puzzle available in Practice.
+- [x] **Activity Calendar Upgrade:** Aligned 12-week grid to real Monday–Sunday weeks, added unique month headers, weekday axis labels, `Less → More` intensity legend, `DayActivitySummary` aggregation, and tappable daily detail breakdown.
+- [x] **Compact Empty States:** Replaced tall centered empty state in `AnalyzeScreen` and `TodayScreen` with compact top-aligned cards.
+- [x] **External Stockfish NNUE Verification & Guard:** Confirmed official Stockfish 18 NNUE URLs redirect to HTTP 200 with exact matching byte sizes (`3,519,630` and `108,919,594`) and SHA-256 digests. Added `Accept-Encoding: identity` and `EngineAssetManager.verifyInstalled()` before Stockfish loads external files to prevent native `exit(EXIT_FAILURE)` crashes on corrupted files.
+- [x] **Backup/Restore & Achievement Hardening:** Made `BackupService.restoreBackupJson` idempotent across repeated restores (`puzzle_attempts`, `training_logs`, `rating_snapshots`), backed up `coach_task_completions` and additional settings, and unlocked achievements on bulk analysis completion.
+- [x] **Persistent Secure Release Signing:** Generated a dedicated PKCS12 release keystore outside git, stored credentials solely in GitHub Actions repository secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), added `apksigner` SHA-256 certificate verification + temp keystore cleanup to `.github/workflows/android-apk.yml`.
+- [x] **Public Signing Cert SHA-256:** `53:C5:08:0C:04:B0:17:61:28:CC:BD:C0:42:64:37:8E:03:D6:3D:AE:1E:58:0B:C6:E9:6B:A2:61:2B:CD:87:18`

@@ -33,6 +33,7 @@ class BackupService {
     final trainingLogs = await _db.query('training_logs');
     final ratingSnapshots = await _db.query('rating_snapshots');
     final achievements = await _db.query('achievements');
+    final coachCompletions = await _db.query('coach_task_completions');
 
     final payload = {
       'app': 'Chess DNA',
@@ -63,6 +64,7 @@ class BackupService {
         'training_logs': trainingLogs,
         'rating_snapshots': ratingSnapshots,
         'achievements': achievements,
+        'coach_task_completions': coachCompletions,
       },
     };
     return const JsonEncoder.withIndent('  ').convert(payload);
@@ -81,7 +83,7 @@ class BackupService {
       decoded = jsonDecode(jsonStr);
     } catch (_) {
       throw const AppException(
-        'Invalid backup file (could not parse JSON).',
+        'Invalid backup file (could not read saved data).',
         code: 'backup_invalid',
       );
     }
@@ -126,12 +128,12 @@ class BackupService {
         if (id > 0) gamesCount += 1;
       }
       for (final r in rowsFor('game_analyses')) {
-        await txn.insert(
+        final id = await txn.insert(
           'game_analyses',
           r,
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
-        analysesCount += 1;
+        if (id > 0) analysesCount += 1;
       }
       for (final r in rowsFor('puzzles')) {
         await txn.insert(
@@ -148,9 +150,22 @@ class BackupService {
         );
       }
       for (final r in rowsFor('puzzle_attempts')) {
-        final copy = Map<String, Object?>.from(r)..remove('id');
-        await txn.insert('puzzle_attempts', copy);
-        attemptsCount += 1;
+        final puzzleId = r['puzzle_id'];
+        final attemptedAt = r['attempted_at'];
+        final existing = (puzzleId != null && attemptedAt != null)
+            ? await txn.query(
+                'puzzle_attempts',
+                columns: ['id'],
+                where: 'puzzle_id = ? AND attempted_at = ?',
+                whereArgs: [puzzleId, attemptedAt],
+                limit: 1,
+              )
+            : const [];
+        if (existing.isEmpty) {
+          final copy = Map<String, Object?>.from(r)..remove('id');
+          await txn.insert('puzzle_attempts', copy);
+          attemptsCount += 1;
+        }
       }
       for (final r in rowsFor('lesson_progress')) {
         await txn.insert(
@@ -161,20 +176,60 @@ class BackupService {
         lessonsCount += 1;
       }
       for (final r in rowsFor('training_logs')) {
-        final copy = Map<String, Object?>.from(r)..remove('id');
-        await txn.insert('training_logs', copy);
+        final activityType = r['activity_type'];
+        final completedAt = r['completed_at'];
+        final dayKey = r['day_key'];
+        final existing = (activityType != null &&
+                completedAt != null &&
+                dayKey != null)
+            ? await txn.query(
+                'training_logs',
+                columns: ['id'],
+                where:
+                    'activity_type = ? AND completed_at = ? AND day_key = ?',
+                whereArgs: [activityType, completedAt, dayKey],
+                limit: 1,
+              )
+            : const [];
+        if (existing.isEmpty) {
+          final copy = Map<String, Object?>.from(r)..remove('id');
+          await txn.insert('training_logs', copy);
+        }
       }
       for (final r in rowsFor('rating_snapshots')) {
-        final copy = Map<String, Object?>.from(r)..remove('id');
-        await txn.insert(
-          'rating_snapshots',
-          copy,
-          conflictAlgorithm: ConflictAlgorithm.ignore,
-        );
+        final platform = r['platform'];
+        final speed = r['speed'];
+        final recordedAt = r['recorded_at'];
+        final existing = (platform != null &&
+                speed != null &&
+                recordedAt != null)
+            ? await txn.query(
+                'rating_snapshots',
+                columns: ['id'],
+                where: 'platform = ? AND speed = ? AND recorded_at = ?',
+                whereArgs: [platform, speed, recordedAt],
+                limit: 1,
+              )
+            : const [];
+        if (existing.isEmpty) {
+          final copy = Map<String, Object?>.from(r)..remove('id');
+          await txn.insert(
+            'rating_snapshots',
+            copy,
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+        }
       }
       for (final r in rowsFor('achievements')) {
         await txn.insert(
           'achievements',
+          r,
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+      for (final r in rowsFor('coach_task_completions')) {
+        await txn.insert(
+          'coach_task_completions',
           r,
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
@@ -195,6 +250,23 @@ class BackupService {
           puzzleRating:
               (settingsMap['puzzleRating'] as num?)?.toInt() ??
               cur.puzzleRating,
+          soundEnabled:
+              settingsMap['soundEnabled'] is bool
+                  ? settingsMap['soundEnabled'] as bool
+                  : cur.soundEnabled,
+          hapticsEnabled:
+              settingsMap['hapticsEnabled'] is bool
+                  ? settingsMap['hapticsEnabled'] as bool
+                  : cur.hapticsEnabled,
+          reminderEnabled:
+              settingsMap['reminderEnabled'] is bool
+                  ? settingsMap['reminderEnabled'] as bool
+                  : cur.reminderEnabled,
+          reminderHour:
+              (settingsMap['reminderHour'] as num?)?.toInt() ??
+              cur.reminderHour,
+          pieceSetName:
+              settingsMap['pieceSetName']?.toString() ?? cur.pieceSetName,
         ),
       );
     }

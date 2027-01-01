@@ -205,6 +205,71 @@ class PuzzleRepository {
     return row.isEmpty ? null : PuzzleRecord.fromDbMap(row.first);
   }
 
+  /// Picks today's personalized offline puzzle matched to [targetRating] and
+  /// [weakThemes], preferring unsolved puzzles while staying deterministic for the day.
+  Future<PuzzleRecord?> getPersonalizedDailyPuzzle({
+    required int targetRating,
+    List<String> weakThemes = const [],
+    DateTime? date,
+  }) async {
+    final dayKey = Formatters.dayKey(date ?? DateTime.now());
+    final seed = '$dayKey:${(targetRating ~/ 50) * 50}:${weakThemes.take(2).join(',')}';
+    final hash = seed.codeUnits.fold<int>(
+      0,
+      (acc, c) => (acc * 31 + c) & 0x7fffffff,
+    );
+
+    // 1. Try unsolved puzzles matching the player's weakest motifs near their rating.
+    for (final theme in weakThemes.take(2)) {
+      final rows = await _db.rawQuery(
+        '''
+        SELECT p.* FROM puzzles p
+        LEFT JOIN puzzle_progress pp ON pp.puzzle_id = p.id
+        WHERE p.source = 'lichess_starter'
+          AND p.themes LIKE ?
+          AND pp.attempts IS NULL
+          AND ABS(p.rating - ?) <= 260
+        ORDER BY ABS(p.rating - ?) ASC, p.popularity DESC
+        LIMIT 25
+        ''',
+        ['%$theme%', targetRating, targetRating],
+      );
+      if (rows.isNotEmpty) {
+        return PuzzleRecord.fromDbMap(rows[hash % rows.length]);
+      }
+    }
+
+    // 2. Fall back to unsolved starter puzzles near the player's rating.
+    final nearUnsolved = await _db.rawQuery(
+      '''
+      SELECT p.* FROM puzzles p
+      LEFT JOIN puzzle_progress pp ON pp.puzzle_id = p.id
+      WHERE p.source = 'lichess_starter'
+        AND pp.attempts IS NULL
+        AND ABS(p.rating - ?) <= 220
+      ORDER BY ABS(p.rating - ?) ASC, p.popularity DESC
+      LIMIT 40
+      ''',
+      [targetRating, targetRating],
+    );
+    if (nearUnsolved.isNotEmpty) {
+      return PuzzleRecord.fromDbMap(nearUnsolved[hash % nearUnsolved.length]);
+    }
+
+    // 3. Broadest fallback: closest starter puzzles regardless of solved state.
+    final closest = await _db.rawQuery(
+      '''
+      SELECT * FROM puzzles
+      WHERE source = 'lichess_starter'
+      ORDER BY ABS(rating - ?) ASC, popularity DESC
+      LIMIT 40
+      ''',
+      [targetRating],
+    );
+    if (closest.isEmpty) return null;
+    return PuzzleRecord.fromDbMap(closest[hash % closest.length]);
+  }
+
   /// Queries puzzles filtered by theme, difficulty, source, or adaptive rating range.
   Future<List<PuzzleRecord>> getPuzzles({
     String? theme,

@@ -116,17 +116,88 @@ class _AnalyzeScreenState extends ConsumerState<AnalyzeScreen>
         ),
         data: (games) {
           if (games.isEmpty) {
-            return Padding(
-              padding: const EdgeInsets.all(16),
-              child: Center(
-                child: DnaEmptyState(
-                  icon: Icons.insights_outlined,
-                  title: 'Build your Chess DNA',
-                  message: 'Import public games from Chess.com or Lichess, or load a PGN file. All analysis stays private on your phone.',
-                  actionLabel: 'Import games',
-                  onAction: () => context.push('/analyze/import'),
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+              children: [
+                DnaSurface(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: dna.primarySoft,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              Icons.insights_outlined,
+                              size: 20,
+                              color: dna.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Import games to build your Chess DNA',
+                                  style: context.textStyles.titleMedium,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Private on-device analysis for Chess.com, Lichess, or PGN files.',
+                                  style: context.textStyles.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () => context.push('/analyze/import'),
+                          icon: const Icon(Icons.download_rounded, size: 18),
+                          label: const Text('Import games'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          DnaTag(
+                            label: 'Chess.com',
+                            color: dna.inkSecondary,
+                            backgroundColor: dna.surfaceMuted,
+                          ),
+                          DnaTag(
+                            label: 'Lichess',
+                            color: dna.inkSecondary,
+                            backgroundColor: dna.surfaceMuted,
+                          ),
+                          DnaTag(
+                            label: 'PGN file',
+                            color: dna.inkSecondary,
+                            backgroundColor: dna.surfaceMuted,
+                          ),
+                          DnaTag(
+                            label: 'Offline demo',
+                            color: dna.inkSecondary,
+                            backgroundColor: dna.surfaceMuted,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+              ],
             );
           }
 

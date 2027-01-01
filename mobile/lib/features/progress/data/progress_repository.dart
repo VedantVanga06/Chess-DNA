@@ -16,6 +16,20 @@ class AchievementDef {
   final String iconName;
 }
 
+class DayActivitySummary {
+  const DayActivitySummary({
+    required this.totalCount,
+    required this.totalSeconds,
+    required this.byType,
+  });
+
+  final int totalCount;
+  final int totalSeconds;
+  final Map<String, int> byType;
+
+  int get minutes => totalSeconds <= 0 ? 0 : (totalSeconds / 60).ceil();
+}
+
 class ProgressSnapshot {
   const ProgressSnapshot({
     required this.currentStreakDays,
@@ -23,6 +37,7 @@ class ProgressSnapshot {
     required this.todayMinutes,
     required this.weeklyActivities,
     required this.heatmapCounts, // dayKey -> count (last 84 days)
+    required this.daySummaries,
     required this.unlockedAchievements,
   });
 
@@ -31,6 +46,7 @@ class ProgressSnapshot {
   final int todayMinutes;
   final int weeklyActivities;
   final Map<String, int> heatmapCounts;
+  final Map<String, DayActivitySummary> daySummaries;
   final Set<String> unlockedAchievements;
 }
 
@@ -141,6 +157,8 @@ class ProgressRepository {
     final achRows = await _db.query('achievements');
 
     final heatmap = <String, int>{};
+    final daySeconds = <String, int>{};
+    final dayByType = <String, Map<String, int>>{};
     var todaySeconds = 0;
     var weekCount = 0;
     final weekCutoff = now
@@ -149,14 +167,28 @@ class ProgressRepository {
 
     for (final row in logs) {
       final dk = row['day_key']! as String;
+      final type = (row['activity_type'] as String?) ?? 'training';
+      final secs = (row['duration_seconds'] as int?) ?? 0;
       heatmap[dk] = (heatmap[dk] ?? 0) + 1;
+      daySeconds[dk] = (daySeconds[dk] ?? 0) + secs;
+      final types = dayByType.putIfAbsent(dk, () => <String, int>{});
+      types[type] = (types[type] ?? 0) + 1;
       if (dk == todayKey) {
-        todaySeconds += (row['duration_seconds'] as int?) ?? 0;
+        todaySeconds += secs;
       }
       if ((row['completed_at']! as int) >= weekCutoff) {
         weekCount += 1;
       }
     }
+
+    final daySummaries = <String, DayActivitySummary>{
+      for (final entry in heatmap.entries)
+        entry.key: DayActivitySummary(
+          totalCount: entry.value,
+          totalSeconds: daySeconds[entry.key] ?? 0,
+          byType: Map.unmodifiable(dayByType[entry.key] ?? const {}),
+        ),
+    };
 
     final distinctDays = allDaysRows
         .map((r) => r['day_key']! as String)
@@ -166,9 +198,10 @@ class ProgressRepository {
     return ProgressSnapshot(
       currentStreakDays: curStreak,
       longestStreakDays: longStreak,
-      todayMinutes: (todaySeconds / 60).ceil(),
+      todayMinutes: todaySeconds <= 0 ? 0 : (todaySeconds / 60).ceil(),
       weeklyActivities: weekCount,
       heatmapCounts: heatmap,
+      daySummaries: daySummaries,
       unlockedAchievements: achRows.map((r) => r['id']! as String).toSet(),
     );
   }

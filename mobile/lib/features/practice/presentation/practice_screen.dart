@@ -44,7 +44,7 @@ class PracticeScreen extends ConsumerWidget {
                     Row(
                       children: [
                         EyebrowLabel(
-                          provisional ? 'Calibrating rating' : 'Tactical profile',
+                          provisional ? 'Warming up' : 'Tactical profile',
                         ),
                         const Spacer(),
                         DnaTag(
@@ -60,13 +60,13 @@ class PracticeScreen extends ConsumerWidget {
                       children: [
                         Expanded(
                           child: MetricValue(
-                            label: provisional ? 'Rating (prov.)' : 'Rating',
+                            label: provisional ? 'Est. rating' : 'Rating',
                             value: provisional
                                 ? '${settings.puzzleRating}?'
                                 : '${settings.puzzleRating}',
                             caption: provisional
-                                ? '${stats.totalAttempts}/10 to calibrate'
-                                : 'Adaptive Elo',
+                                ? '${stats.totalAttempts}/10 warmup'
+                                : 'Adaptive',
                             compact: true,
                           ),
                         ),
@@ -84,9 +84,9 @@ class PracticeScreen extends ConsumerWidget {
                         ),
                         Expanded(
                           child: MetricValue(
-                            label: 'Due review',
+                            label: 'To review',
                             value: '${stats.dueReviewCount}',
-                            caption: 'Spaced rep.',
+                            caption: 'Missed',
                             compact: true,
                           ),
                         ),
@@ -101,7 +101,7 @@ class PracticeScreen extends ConsumerWidget {
                         icon: const Icon(Icons.play_arrow_rounded, size: 20),
                         label: Text(
                           provisional
-                              ? 'Start 5-puzzle calibration'
+                              ? 'Start 5-puzzle warmup'
                               : 'Quick adaptive practice',
                         ),
                       ),
@@ -119,15 +119,25 @@ class PracticeScreen extends ConsumerWidget {
           DnaListGroup(
             children: [
               _SessionRow(
+                icon: Icons.auto_awesome_outlined,
+                title: 'Your daily puzzle',
+                subtitle: 'Picked for your rating & weak motifs · works offline',
+                onTap: () =>
+                    context.push('/practice/solve?mode=personalized_daily'),
+              ),
+              _SessionRow(
                 icon: Icons.wb_sunny_outlined,
-                title: 'Daily puzzle',
-                subtitle: 'Today’s featured Lichess or offline pick',
+                title: 'Lichess daily puzzle',
+                subtitle: 'Today’s featured puzzle (cached offline after load)',
                 onTap: () => context.push('/practice/solve?mode=daily'),
               ),
               _SessionRow(
                 icon: Icons.replay_rounded,
                 title: 'Mistake review',
-                subtitle: '${statsAsync.value?.dueReviewCount ?? 0} due via spaced repetition',
+                subtitle: statsAsync.value != null &&
+                        statsAsync.value!.dueReviewCount > 0
+                    ? '${statsAsync.value!.dueReviewCount} missed ${statsAsync.value!.dueReviewCount == 1 ? 'puzzle' : 'puzzles'} due for retry'
+                    : 'No missed puzzles due right now',
                 onTap: () => context.push('/practice/solve?mode=review'),
               ),
               _SessionRow(
@@ -135,7 +145,7 @@ class PracticeScreen extends ConsumerWidget {
                 title: 'Personal game puzzles',
                 subtitle:
                     statsAsync.value != null && statsAsync.value!.personalCount > 0
-                    ? '${statsAsync.value!.personalCount} saved position(s) from your games'
+                    ? '${statsAsync.value!.personalCount} saved ${statsAsync.value!.personalCount == 1 ? 'position' : 'positions'} from your games'
                     : 'Save any blunder during Game Review to practice here',
                 onTap: () => context.push('/practice/solve?mode=personal'),
               ),
@@ -186,7 +196,7 @@ class PracticeScreen extends ConsumerWidget {
           // Tactical themes grid
           const SectionHeader(
             title: 'By tactical theme',
-            subtitle: 'Validated CC0 Lichess puzzle collection',
+            subtitle: '3,600 offline puzzles · Lichess CC0',
           ),
           const SizedBox(height: 8),
           GridView.builder(

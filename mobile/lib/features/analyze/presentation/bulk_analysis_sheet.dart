@@ -202,13 +202,13 @@ class _BulkAnalysisSheetState extends ConsumerState<_BulkAnalysisSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Engine weights required (~107 MB)',
+                      'Offline engine data needed (~107 MB)',
                       style: context.textStyles.titleMedium,
                     ),
                     const SizedBox(height: 4),
                     Text(
                       _downloadStatus ??
-                          'Lightweight build detected. Download Stockfish 18 NNUE files once for full offline analysis.',
+                          'Download Stockfish’s neural network once to analyze games privately offline.',
                       style: context.textStyles.bodySmall,
                     ),
                     const SizedBox(height: 10),
@@ -231,7 +231,7 @@ class _BulkAnalysisSheetState extends ConsumerState<_BulkAnalysisSheet> {
                             Icons.download_for_offline_rounded,
                             size: 18,
                           ),
-                          label: const Text('Download NNUE weights'),
+                          label: const Text('Download engine data'),
                         ),
                       ),
                   ],
@@ -411,7 +411,7 @@ class _BulkAnalysisSheetState extends ConsumerState<_BulkAnalysisSheet> {
               value: qState.batterySaver,
               onChanged: qNotifier.setBatterySaver,
               title: const Text('Battery-saver tuning'),
-              subtitle: const Text('1 thread + brief cool-down between games'),
+              subtitle: const Text('Uses less battery with brief cool-downs between games'),
             ),
             SwitchListTile.adaptive(
               dense: true,
@@ -450,7 +450,7 @@ class _BulkAnalysisSheetState extends ConsumerState<_BulkAnalysisSheet> {
                           SnackBar(
                             content: Text(
                               added > 0
-                                  ? 'Queued $added game(s) for ${_mode.label} Stockfish analysis.'
+                                  ? 'Queued $added ${added == 1 ? 'game' : 'games'} for ${_mode.label} analysis.'
                                   : 'Selected games are already analyzed.',
                             ),
                           ),

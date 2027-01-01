@@ -330,7 +330,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                       style: context.textStyles.titleMedium,
                     ),
                     subtitle: Text(
-                      'Skip already-downloaded past months to stay fast and respectful of API limits.',
+                      'Skip months you’ve already imported to sync faster.',
                       style: context.textStyles.bodySmall,
                     ),
                   ),
@@ -408,10 +408,10 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const EyebrowLabel('Offline archive import'),
+                const EyebrowLabel('Import from a file'),
                 const SizedBox(height: 6),
                 Text(
-                  'Load local PGN files, Chess.com JSON archives, or Lichess NDJSON exports (up to 25 MB). Enter your username above to orient PGN games accurately.',
+                  'Load PGN, Chess.com JSON, or Lichess export files (up to 25 MB). Enter your username above to match your board side.',
                   style: context.textStyles.bodyMedium,
                 ),
                 const SizedBox(height: 14),
@@ -420,7 +420,7 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
                   child: OutlinedButton.icon(
                     onPressed: _busy ? null : _importLocalFile,
                     icon: const Icon(Icons.upload_file_rounded, size: 19),
-                    label: const Text('Choose PGN, JSON, or NDJSON file'),
+                    label: const Text('Choose game file'),
                   ),
                 ),
               ],

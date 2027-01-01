@@ -108,7 +108,7 @@ class CoachScreen extends ConsumerWidget {
                             EyebrowLabel(
                               plan.isBeginnerTier
                                   ? 'Beginner focus'
-                                  : 'Evidence-based focus',
+                                  : 'Today’s focus',
                               color: dna.primary,
                             ),
                             const Spacer(),
@@ -144,7 +144,7 @@ class CoachScreen extends ConsumerWidget {
                   SectionHeader(
                     title: 'Today’s ${plan.totalTaskMinutes}-minute plan',
                     subtitle:
-                        '${plan.dailyTasks.map((t) => '${t.minutes}m').join(' + ')} = ${plan.totalTaskMinutes} min exact',
+                        '${plan.dailyTasks.length} ${plan.dailyTasks.length == 1 ? 'step' : 'steps'} · ${plan.dailyTasks.map((t) => '${t.minutes}m').join(' + ')}',
                   ),
                   const SizedBox(height: 6),
                   DnaListGroup(
@@ -272,7 +272,7 @@ class CoachScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    '100% deterministic local rules — no paid AI APIs or guaranteed rating promises.',
+                    'Built privately on your device from your games, puzzles, and lessons.',
                     style: context.textStyles.bodySmall,
                     textAlign: TextAlign.center,
                   ),

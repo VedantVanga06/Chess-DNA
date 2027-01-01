@@ -145,7 +145,10 @@ class BulkAnalysisNotifier extends Notifier<BulkAnalysisState> {
         await ref
             .read(progressRepositoryProvider)
             .logActivity(activityType: 'analysis', durationSeconds: 60);
-        ref.read(dataVersionProvider.notifier).bump();
+        await _syncAchievementsWithRef(ref);
+        if (ref.mounted) {
+          ref.read(dataVersionProvider.notifier).bump();
+        }
       },
     );
     Future.microtask(_coordinator.refreshFromDb);
@@ -249,6 +252,22 @@ final dailyPuzzleProvider = FutureProvider<PuzzleRecord?>((ref) async {
   return ref.watch(puzzleRepositoryProvider).getDailyPuzzle(allowNetwork: true);
 });
 
+final personalizedDailyPuzzleProvider = FutureProvider<PuzzleRecord?>((ref) async {
+  ref.watch(dataVersionProvider);
+  final rating = ref.watch(settingsProvider.select((s) => s.puzzleRating));
+  final pStats = await ref.watch(puzzleStatsProvider.future);
+  final weakThemes = pStats.themeAccuracy.entries.toList()
+    ..sort((a, b) => a.value.compareTo(b.value));
+  final weakKeys = weakThemes
+      .where((e) => e.value < 75)
+      .map((e) => e.key)
+      .toList();
+  return ref.watch(puzzleRepositoryProvider).getPersonalizedDailyPuzzle(
+    targetRating: rating,
+    weakThemes: weakKeys,
+  );
+});
+
 final lessonProgressProvider =
     FutureProvider<Map<String, LessonProgressRecord>>((ref) async {
       ref.watch(dataVersionProvider);
@@ -302,6 +321,27 @@ final coachPlanProvider = FutureProvider<CoachPlan>((ref) async {
         currentPlayerRating: currentRating,
       );
 });
+
+Future<void> _syncAchievementsWithRef(Ref ref) async {
+  final games = await ref.read(gameRepositoryProvider).getGameCount();
+  final analyzed = await ref
+      .read(gameRepositoryProvider)
+      .getAnalyzedGameCount();
+  final pStats = await ref.read(puzzleRepositoryProvider).getStats();
+  final lessons = await ref.read(learnRepositoryProvider).getAllProgress();
+  final completedLessons = lessons.values.where((l) => l.isCompleted).length;
+  final progress = await ref.read(progressRepositoryProvider).getSnapshot();
+  await ref
+      .read(progressRepositoryProvider)
+      .checkAndUnlockAchievements(
+        totalPuzzleAttempts: pStats.totalAttempts,
+        solvedPuzzles: pStats.solvedCount,
+        completedLessons: completedLessons,
+        importedGames: games,
+        analyzedGames: analyzed,
+        streakDays: progress.currentStreakDays,
+      );
+}
 
 /// Helper to unlock achievements safely after meaningful user actions.
 Future<void> syncAchievements(WidgetRef ref) async {

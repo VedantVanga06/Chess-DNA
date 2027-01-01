@@ -83,12 +83,12 @@ class StockfishEngineService implements EngineService {
     String? bigNetPath;
     String? smallNetPath;
     if (kExternalNnue) {
-      final status = await _assetManager.checkStatus();
+      final status = await _assetManager.verifyInstalled();
       if (!status.isReady ||
           status.bigNetPath == null ||
           status.smallNetPath == null) {
         throw const AppException(
-          'Download Stockfish 18 neural weights (~107 MB) in Settings or Analysis Queue before running engine review.',
+          'Download offline engine data (~107 MB) in Settings or Analyze before running game review.',
           code: 'engine_assets_missing',
         );
       }
